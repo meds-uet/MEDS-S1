@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 // =============================================================================
-// s1_icache : instruction cache (top-level)                      [COMPLETE]
+// s1_icache : instruction cache (top-level)                      [WIP -- R-03]
 //
 // Top-level wrapper that instantiates the controller and datapath and
 // exposes the CPU and memory interfaces to the rest of the SoC.
