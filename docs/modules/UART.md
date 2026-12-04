@@ -3,19 +3,22 @@
 SystemVerilog RTL built from `docs/uart_datapaths.drawio`, `docs/TX_CONTROLLER.drawio`
 and `docs/RX_CONTROLLER.drawio`.
 
+Every module has its own page in this folder (`meds_s1_uart_<name>.md`). This page is the
+overview. All modules take `clk_i` and an active-low, asynchronous-assert `rst_ni`.
+
 ## Files
 
 | File | What it is | Diagram block |
 |---|---|---|
-| `rtl/uart_top.sv` | top level, wires everything together | whole page |
-| `rtl/uart_regs_axil.sv` | AXI4-Lite slave and registers | WDATA (0x14), RDATA (0x10), CTRL, `CTRL_WE`, `CTRL_NCOX` |
-| `rtl/uart_baud_gen.sv` | `tick_16x` and `baud_tick` | both BAUD_RATE_GENERATOR blocks, DIVISOR_REG |
-| `rtl/uart_tx_ctrl.sv` | TX state machine | TX_CONTROLLER |
-| `rtl/uart_tx_datapath.sv` | WDATA_REG, TX_FIFO, DATA_REG, parity + framing, TX_SHIFT_REG, `tx_o` | TX half of the datapath |
-| `rtl/uart_rx_ctrl.sv` | RX state machine | RX_CONTROLLER |
-| `rtl/uart_rx_datapath.sv` | sync, sample counter, shift reg, bit counter, parity/stop check, RX_DATA_REG, RX_FIFO | RX half of the datapath |
-| `rtl/uart_sync.sv` | 2-flop synchroniser for `rx_i` | SYNC 2FF CDC |
-| `rtl/uart_fifo.sv` | 8 x 8 FIFO, read data visible without a read strobe | TX_FIFO, RX_FIFO |
+| `rtl/peripherals/meds_s1_uart_top.sv` | top level, wires everything together | whole page |
+| `rtl/peripherals/meds_s1_uart_regs_axil.sv` | AXI4-Lite slave and registers | WDATA (0x14), RDATA (0x10), CTRL, `CTRL_WE`, `CTRL_NCOX` |
+| `rtl/peripherals/meds_s1_uart_baud_gen.sv` | `tick_16x` and `baud_tick` | both BAUD_RATE_GENERATOR blocks, DIVISOR_REG |
+| `rtl/peripherals/meds_s1_uart_tx_ctrl.sv` | TX state machine | TX_CONTROLLER |
+| `rtl/peripherals/meds_s1_uart_tx_datapath.sv` | WDATA_REG, TX_FIFO, DATA_REG, parity + framing, TX_SHIFT_REG, `tx_o` | TX half of the datapath |
+| `rtl/peripherals/meds_s1_uart_rx_ctrl.sv` | RX state machine | RX_CONTROLLER |
+| `rtl/peripherals/meds_s1_uart_rx_datapath.sv` | sync, sample counter, shift reg, bit counter, parity/stop check, RX_DATA_REG, RX_FIFO | RX half of the datapath |
+| `rtl/peripherals/meds_s1_uart_sync.sv` | 2-flop synchroniser for `rx_i` | SYNC 2FF CDC |
+| `rtl/peripherals/meds_s1_uart_fifo.sv` | 8 x 8 FIFO, read data visible without a read strobe | TX_FIFO, RX_FIFO |
 
 Baud rate = `clk / (16 * (NCO + 1))`. The reset value of the divisor is worked out from
 the `CLK_HZ` and `BAUD` parameters (100 MHz, 115200 gives 53).
@@ -39,11 +42,13 @@ Change CTRL only while the link is idle. Writing the NCO field restarts the baud
 
 ## Run it
 
-    scripts/run_sim.sh            # needs Icarus Verilog 11 or newer; add +vcd for a waveform
-    python3 scripts/check_arcs.py docs/TX_CONTROLLER.drawio docs/RX_CONTROLLER.drawio build/fsm_arcs.log
+    make test-unit TB=meds_s1_uart_top     # build with Verilator and run the testbench
+    make lint                              # whole RTL tree, warnings are errors
+    make check                             # conventions and documentation gates
 
-The testbench has 191 checks. `check_arcs.py` compares every state change seen in
-simulation with the arrows in the two controller diagrams.
+The testbench has 191 checks. It also writes every state change of the two controllers to
+`fsm_arcs.log` in the directory it runs from; a script that compares that log with the arrows in
+the two controller diagrams is not in this repository yet.
 
 ## Where the RTL differs from the drawings
 

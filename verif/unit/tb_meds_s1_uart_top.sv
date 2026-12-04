@@ -1,4 +1,8 @@
-// tb_uart_top.sv  -  self-checking testbench for uart_top
+// Copyright 2026 Maktab-e-Digital Systems Lahore.
+// Licensed under the Apache License, Version 2.0, see LICENSE file for details.
+// SPDX-License-Identifier: Apache-2.0
+//
+// tb_meds_s1_uart_top.sv  -  self-checking testbench for meds_s1_uart_top
 //
 //  T1  register reset values, byte strobes, reserved offsets
 //  T2  loopback, no parity,  divisor 1
@@ -11,13 +15,16 @@
 //  T9  RX: back-to-back frames, FIFO overrun, W1C error flags
 //
 // Every FSM state change is written to fsm_arcs.log so scripts/check_arcs.py can
-// compare it with the arcs drawn in the two controller diagrams.
+// compare it with the arcs drawn in the two controller diagrams (that script is
+// not in this repository yet).
 //
-// run:  scripts/run_sim.sh      (add +vcd for a waveform)
+// run:  make test-unit TB=meds_s1_uart_top
+//
+// No `timescale: every delay here is written in clock units (one clock = 10
+// time units), so the testbench behaves the same whatever the simulator's
+// default unit is, and it matches the other unit testbenches.
 
-`timescale 1ns/1ps
-
-module tb_uart_top;
+module tb_meds_s1_uart_top;
 
     localparam int CLK_HZ = 100_000_000;
     localparam int BAUD   = 115_200;
@@ -32,55 +39,61 @@ module tb_uart_top;
     // ---------------- clock / reset ----------------
     logic clk = 1'b0;
     logic aresetn = 1'b0;
-    always #5 clk = ~clk;
+    // The monitors below must not read aresetn as data: the DUT uses it as an
+    // asynchronous reset, and mixing both uses of one net is a lint error.  This
+    // flag is set by the reset sequence at the same moment instead.
+    logic out_of_reset = 1'b0;
+    initial forever #5 clk = ~clk;
 
     // ---------------- AXI4-Lite signals ----------------
     logic [7:0]  awaddr = 8'd0;
     logic        awvalid = 1'b0;
-    wire         awready;
+    logic        awready;
     logic [31:0] wdata = 32'd0;
     logic [3:0]  wstrb = 4'd0;
     logic        wvalid = 1'b0;
-    wire         wready;
-    wire  [1:0]  bresp;
-    wire         bvalid;
+    logic        wready;
+    logic [1:0]  bresp;
+    logic        bvalid;
     logic        bready = 1'b1;
     logic [7:0]  araddr = 8'd0;
     logic        arvalid = 1'b0;
-    wire         arready;
-    wire  [31:0] rdata;
-    wire  [1:0]  rresp;
-    wire         rvalid;
+    logic        arready;
+    logic [31:0] rdata;
+    logic [1:0]  rresp;
+    logic        rvalid;
     logic        rready = 1'b1;
 
     // ---------------- serial pins ----------------
     logic tb_rx    = 1'b1;
     logic loop_en  = 1'b1;
-    wire  tx_o;
-    wire  rx_i = loop_en ? tx_o : tb_rx;
+    logic tx_o;
+    logic rx_i;
 
-    uart_top #(.CLK_HZ(CLK_HZ), .BAUD(BAUD)) dut (
-        .clk           (clk),
-        .aresetn       (aresetn),
-        .s_axi_awaddr  (awaddr),
-        .s_axi_awvalid (awvalid),
-        .s_axi_awready (awready),
-        .s_axi_wdata   (wdata),
-        .s_axi_wstrb   (wstrb),
-        .s_axi_wvalid  (wvalid),
-        .s_axi_wready  (wready),
-        .s_axi_bresp   (bresp),
-        .s_axi_bvalid  (bvalid),
-        .s_axi_bready  (bready),
-        .s_axi_araddr  (araddr),
-        .s_axi_arvalid (arvalid),
-        .s_axi_arready (arready),
-        .s_axi_rdata   (rdata),
-        .s_axi_rresp   (rresp),
-        .s_axi_rvalid  (rvalid),
-        .s_axi_rready  (rready),
-        .rx_i          (rx_i),
-        .tx_o          (tx_o)
+    assign rx_i = loop_en ? tx_o : tb_rx;
+
+    meds_s1_uart_top #(.CLK_HZ(CLK_HZ), .BAUD(BAUD)) dut (
+        .clk_i            (clk),
+        .rst_ni           (aresetn),
+        .s_axi_awaddr_i   (awaddr),
+        .s_axi_awvalid_i  (awvalid),
+        .s_axi_awready_o  (awready),
+        .s_axi_wdata_i    (wdata),
+        .s_axi_wstrb_i    (wstrb),
+        .s_axi_wvalid_i   (wvalid),
+        .s_axi_wready_o   (wready),
+        .s_axi_bresp_o    (bresp),
+        .s_axi_bvalid_o   (bvalid),
+        .s_axi_bready_i   (bready),
+        .s_axi_araddr_i   (araddr),
+        .s_axi_arvalid_i  (arvalid),
+        .s_axi_arready_o  (arready),
+        .s_axi_rdata_o    (rdata),
+        .s_axi_rresp_o    (rresp),
+        .s_axi_rvalid_o   (rvalid),
+        .s_axi_rready_i   (rready),
+        .rx_i             (rx_i),
+        .tx_o             (tx_o)
     );
 
     // ---------------- bookkeeping ----------------
@@ -314,15 +327,23 @@ module tb_uart_top;
     endtask
 
     // count start bits (falling edges) when only 0xFF is sent and parity is off
-    int falls = 0;
-    always @(negedge tx_o) if (aresetn) falls++;
+    // falls only ever counts up; a test notes falls_base when it starts and
+    // compares the difference, so the counter has a single driver.
+    int   falls      = 0;
+    int   falls_base = 0;
+    logic tx_q       = 1'b1;
+
+    always_ff @(posedge clk) begin
+        tx_q <= tx_o;
+        if (out_of_reset && tx_q && !tx_o) falls <= falls + 1;
+    end
 
     // ---------------- FSM arc logger ----------------
     integer arcf;
     logic [2:0] txs_q, rxs_q;
     initial arcf = $fopen("fsm_arcs.log", "w");
-    always @(posedge clk) begin
-        if (aresetn) begin
+    always_ff @(posedge clk) begin
+        if (out_of_reset) begin
             $fwrite(arcf, "TX %0d %0d\n", txs_q, dut.u_tx_ctrl.tx_state);
             $fwrite(arcf, "RX %0d %0d\n", rxs_q, dut.u_rx_ctrl.rx_state);
         end
@@ -334,13 +355,13 @@ module tb_uart_top;
     initial begin
         #60_000_000;
         $display("TIMEOUT");
-        $finish;
+        $fatal(1, "tb_meds_s1_uart_top timed out");
     end
 
     initial begin
         if ($test$plusargs("vcd")) begin
             $dumpfile("uart.vcd");
-            $dumpvars(0, tb_uart_top);
+            $dumpvars(0, tb_meds_s1_uart_top);
         end
     end
 
@@ -359,6 +380,7 @@ module tb_uart_top;
         aresetn = 1'b0;
         wait_clks(5);
         aresetn = 1'b1;
+        out_of_reset = 1'b1;
         wait_clks(5);
 
         // ---------------- T0 ----------------
@@ -412,7 +434,7 @@ module tb_uart_top;
         $display("T5 TX FIFO full, extra write dropped");
         loop_en = 1'b0;                       // keep RX out of this test
         set_cfg(1, 1'b0);
-        falls = 0;
+        falls_base = falls;
         for (i = 0; i < 10; i++) axi_write(A_WDATA, 32'h0000_00FF, 4'hF);
         axi_read(A_STATUS, st);
         check(st[1], "TX_FULL set after 10 quick writes");
@@ -425,8 +447,8 @@ module tb_uart_top;
             if (st[0] && !st[4]) idle_seen = 1'b1;
         end
         wait_clks(100);
-        check(falls == 9, "9 frames sent: 1 in the shifter + 8 in the FIFO, the 10th write was dropped");
-        if (falls != 9) $display("   frames seen: %0d", falls);
+        check(falls - falls_base == 9, "9 frames sent: 1 in the shifter + 8 in the FIFO, the 10th write was dropped");
+        if (falls - falls_base != 9) $display("   frames seen: %0d", falls - falls_base);
 
         // ---------------- T6 ----------------
         $display("T6 tx_o waveform");
@@ -583,9 +605,13 @@ module tb_uart_top;
         // ---------------- summary ----------------
         wait_clks(50);
         $fclose(arcf);
-        if (errors == 0) $display("ALL TESTS PASSED (%0d checks)", checks);
-        else             $display("TESTS FAILED: %0d of %0d checks", errors, checks);
-        $finish;
+        if (errors == 0) begin
+            $display("=== PASS : %0d checks ===", checks);
+            $finish;
+        end else begin
+            $display("=== FAIL : %0d errors of %0d checks ===", errors, checks);
+            $fatal(1, "tb_meds_s1_uart_top failed");
+        end
     end
 
 endmodule
