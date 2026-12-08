@@ -2,12 +2,13 @@
 
 | | |
 |---|---|
-| **Status** | WIP — unit- and integration-verified |
-| **Authorship** | Eman Nasar (fatehulnasareman@gmail.com, GitHub EmanNasar001) — see the file header |
+| **Status** | COMPLETE — unit-verified and ACT4-verified in the pipeline |
+| **Owner** | Eman Nasar (@EmanNasar001) |
+| **Backup** | _(assign)_ |
 | **Project** | T-02 (core backend) |
 | **Spec** | SPEC §7.5, §10.3, §28.2 |
 | **Source** | `rtl/core/s1_wb.sv` |
-| **Testbench** | `verif/unit/tb_s1_wb.sv` (395,309 checks), plus the integration testbench that lands with `s1_core` |
+| **Testbench** | `verif/unit/tb_s1_wb.sv` (395,325 checks) |
 
 ## Purpose
 
@@ -86,10 +87,10 @@ buffer is empty and MEM/WB has no ready, so a wait here could only drop the fenc
 
 | Layer | Status |
 |---|---|
-| Lint | clean once the shared types are available |
-| Unit test | `tb_s1_wb` — 395,309 checks, every output against an independent model, Verilator 5.020 |
+| Lint | clean |
+| Unit test | `tb_s1_wb` — 395,325 checks, every output against an independent model, Verilator 5.020 |
 | Mutation | 10 of 10 non-equivalent mutants of the xRET and commit logic caught (one more, `SRET` driving `mret_o`, is equivalent: `SRET` always traps first) |
-| Integration | every retirement compared against spike, over the whole pipeline |
+| Architectural tests | covered through `s1_cpu`: 170/170 (`make act4`). Traps, `MRET` and interrupts are the `Exceptions`, `Sm` and `InterruptsSm` suites |
 
 **Unit test.** The stage is combinational, and nine inputs decide what it does, so the unit
 testbench sweeps that control space **exhaustively** — valid, interrupt, exception, all ten
@@ -110,12 +111,9 @@ model and the RTL would agree on a shared mistake:
   not executed and `minstret` does not count it
 - `x0` is never written, on any path
 
-**Integration** then runs an RV64I program and a C sorting workload through the whole pipeline with
-every retirement compared against spike on RVFI, under random I$/D$ backpressure and latency.
-
-**What neither layer reaches.** The unit testbench drives `irq_valid_i` directly, so it proves what
-this stage does with an interrupt, not that the CSR file masks and prioritises one correctly — that
-belongs to T-03. `trap_vec_i` and `mepc_i` are likewise supplied, not computed.
+**What the unit testbench does not reach.** It drives `irq_valid_i`, `trap_vec_i` and `mepc_i`
+directly, so it proves what this stage does with an interrupt, not that one is masked and prioritised
+correctly. That is [`s1_csr`](s1_csr.md)'s job, and the architectural tests cover the two together.
 
 ## Known limitations
 

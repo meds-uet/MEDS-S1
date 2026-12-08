@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| **Status** | WIP — complete for the six standard interrupts; not yet wired to `s1_core`'s `irq_*` ports |
+| **Status** | COMPLETE for the six standard interrupts; the machine-level half is ACT4-verified |
 | **Owner** | @AbdurRahman020 |
-| **Backup** | _(assign at Phase-0 review)_ |
+| **Backup** | _(assign)_ |
 | **Project** | T-03 CSR file, trap unit, privilege |
 | **Spec** | SPEC §10.3; RISC-V Privileged Architecture `mip`/`mie`, `mideleg`, `sip`/`sie` |
 | **Source** | `rtl/core/csr/s1_irq_prio.sv` |
@@ -64,7 +64,7 @@ None. An interrupt is reported, not raised: the trap unit takes it.
 |---|---|---|
 | Lint | clean (`-Wall`, S absent and present) | `make lint` |
 | Unit test | 10,485,774 checks: exhaustive over the six standard bits of `mip`, `mie` and `mideleg` × mode × MIE × SIE, for S absent and present, with random non-standard bits; reference model written independently | `verif/unit/tb_s1_irq_prio.sv` |
-| Co-simulation | not applicable yet | |
+| Architectural tests | covered through `s1_cpu`: `InterruptsSm` 8/8, including the two interrupt-priority tests | `make act4` |
 | Formal | none | |
 
 The testbench was also run against three deliberately broken copies of the RTL: a flat priority list, M bits delegable, and SIE ignored. It failed on each.
@@ -72,8 +72,8 @@ The testbench was also run against three deliberately broken copies of the RTL: 
 ## Known limitations
 
 - Only the six standard interrupts are handled. Platform interrupts (16 and up) and LCOFI (13, Sscofpmf) are ignored.
-- It is not instantiated yet. Wiring it between `s1_csr_file` and the trap unit, and to `s1_core`'s `irq_*`, is part of the port migration.
-- `mip` is not yet driven by the CLINT/PLIC lines (`mip` is `hw_write` in the CSR table).
+- It is instantiated in [`s1_csr`](s1_csr.md), between the CSR file's `mip`/`mie`/`mstatus` and `s1_core`'s `irq_valid_i`/`irq_code_i`. `mip`'s machine bits are the CLINT and external interrupt lines.
+- The supervisor half (`SEI`, `SSI`, `STI`, delegation) exists only with `S_MODE_PRESENT`, which no build sets; it is covered by the exhaustive unit testbench and by nothing else.
 
 ## Open questions
 

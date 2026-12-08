@@ -2,102 +2,126 @@
 
 | | |
 |---|---|
-| **Status** | WIP — access checks in place; `s1_core` port migration pending |
+| **Status** | COMPLETE for the machine-mode build |
 | **Owner** | @AbdurRahman020 |
-| **Backup** | _(assign at Phase-0 review)_ |
-| **Project** | T-03 CSR file, trap unit, privilege |
-| **Spec** | SPEC §10.1, §10.2, Appendix C |
-| **Source** | `rtl/core/csr/s1_csr_file.sv` |
+| **Backup** | _(assign)_ |
+| **Project** | T-03 (CSR file and trap architecture) |
+| **Spec** | SPEC §10.2, Appendix C; RISC-V privileged specification (Sm 1.13) |
+| **Source** | `rtl/core/csr/s1_csr_file.sv` — table: `rtl/core/defines/core_csr.yaml` → `gen/s1_csr_gen.py` → `rtl/generated/s1_csr_pkg.sv` |
 | **Testbench** | `verif/unit/tb_s1_csr_file.sv` |
 
 ## Purpose
 
-This module holds the core's CSR state and decides whether each CSR access is legal. Decode, storage, masks and access rules all come from the generated `s1_csr_pkg::CSR_TABLE`, which is built from `rtl/core/defines/core_csr.yaml`. Adding or changing a CSR is a YAML edit and a regeneration, with no change to this RTL. The access rules are designed in `rtl/core/csr/csr_access_matrix.md`.
+Holds the CSRs and decides whether an access to one is legal.
+
+**The address decoder is generated, not hand-written** (SPEC §10.2). `core_csr.yaml` lists every CSR
+with its address, privilege, write mask and reset value; `gen/s1_csr_gen.py` turns it into the
+constant table `s1_csr_pkg::CSR_TABLE`; this module is a generic machine over that table.
+
+> **To add a CSR:** add an entry to `core_csr.yaml`, run `make csr-gen`, commit both files.
+> This module does not change. `make check` fails if the generated package is out of date.
+
+The access rules and the reasoning behind each column are in
+[`rtl/core/csr/csr_access_matrix.md`](../../rtl/core/csr/csr_access_matrix.md).
 
 ## Interface contract
 
-| Signal | Dir | Width | Meaning | Contract |
-|---|---|---|---|---|
-| `clk_i` | in | 1 | clock | single domain |
-| `rst_ni` | in | 1 | reset | async assert, sync de-assert; every CSR takes its `reset_val` |
-| `csr_addr_i` | in | 12 | CSR address of the access | held for the cycle the read data is wanted |
-| `csr_wdata_i` | in | `XLEN` | the final value to write | the caller has already done the CSRRW/RS/RC read-modify-write |
-| `csr_we_i` | in | 1 | write intent | must be 0 for CSRRS/CSRRC with rs1 = x0 (or uimm = 0), so that reading a read-only CSR stays legal |
-| `priv_i` | in | `priv_lvl_e` | privilege of the accessing instruction | the current mode, not the MPRV-effective mode |
-| `hw_we_i[4]`, `hw_addr_i[4]`, `hw_wdata_i[4]` | in | 1, 12, `XLEN` | trap-unit state writes | raw: no mask, no access check; they win over a software write on the same edge |
-| `csr_rdata_o` | out | `XLEN` | read data for the address of the **previous** cycle | `(storage \| ro_const) & view_mask`; 0 on a decode miss |
-| `csr_illegal_o` | out | 1 | the access is illegal | **combinational** on `csr_addr_i`, `csr_we_i`, `priv_i` |
-| `trap_mstatus_o` … `trap_stvec_o` | out | `XLEN` | raw storage taps for the trap unit | no read-only constants applied |
-| `trap_dcsr_o`, `trap_dpc_o` | out | `XLEN` | debug taps | `dcsr`/`dpc` are deferred, so these read `storage[0]` (0) |
-| `ext_csr_addr_o`, `ext_csr_wdata_o`, `ext_csr_we_o` | out | 12, `XLEN`, 1 | external CSR port (§10.2) | `we` only for a legal write to an external CSR; none are decoded yet |
-| `ext_csr_rdata_i` | in | `XLEN` | external read data | returned when the previous cycle's address was external |
+| Signal | Dir | Meaning | Contract |
+|---|---|---|---|
+| `csr_addr_i`, `csr_we_i`, `priv_i` | in | **query** | which CSR, whether the instruction will write it, and the current mode |
+| `csr_rdata_o` | out | the value | combinational. Zero when the access is illegal — never another CSR's value |
+| `csr_illegal_o` | out | the access must trap | combinational |
+| `commit_i` (`csr_upd_t`) | in | **commit**: `we`, `addr`, `wdata` | the software write. The caller commits only an access this module called legal |
+| `hw_we_i`, `hw_addr_i`, `hw_wdata_i` `[N_HW]` | in | hardware writes | whole-register writes from the trap unit. They beat a software write to the same CSR on the same edge |
+| `irq_m_ext_i`, `irq_m_timer_i`, `irq_m_soft_i` | in | interrupt lines | level. They *are* `mip.MEIP/MTIP/MSIP` |
+| `instret_i` | in | an instruction retired | advances `minstret` |
+| `mstatus_o` … `stvec_o` | out | current values | for the trap unit and the interrupt picker. Raw storage: read-only constant bits are not included |
+| `ext_csr_*` | out/in | external CSR port | for coprocessor-owned CSRs (SPEC §10.2). No CSR is external yet |
 
-**Handshake:** none. An access is a single cycle.
-**Latency:** `csr_illegal_o` is combinational. `csr_rdata_o` is registered, one cycle behind `csr_addr_i`.
-**Backpressure:** none.
-**Reset state:** `csr_rdata_o` = 0 and every CSR holds its table `reset_val`. `csr_illegal_o` follows the current address.
+**Latency:** the query is combinational; a commit takes effect at the next clock edge.
+
+**An access is legal when** the address is in the table, the CSR exists on this build (its
+`config_gate`), the mode is at least `min_priv`, the CSR is not debug-only, and it is not a write to
+a read-only CSR. Note that `csrrs`/`csrrc` with `rs1 = x0` do not write, so they may read a read-only
+CSR: the pipeline sets `csr_we_i` only when the instruction really writes.
 
 ## Parameters
 
-| Parameter | Default | Legal range | Effect |
-|---|---|---|---|
-| `U_MODE_PRESENT` | 1 | 0, 1 | enables CSRs gated on U (`menvcfg`) and the `ro_const_if_u` bits (`mstatus.UXL`, `misa.U`) |
-| `S_MODE_PRESENT` | 0 | 0, 1 | enables CSRs gated on S (S CSRs, `medeleg`, `mideleg`), `wmask_if_s` bits and `ro_const_if_s` bits (`mstatus.SXL`) |
-| `PMP_REGIONS` | `s1_pkg::PMP_N` | 0–16 | 0 makes PMP-gated CSRs illegal (all PMP CSRs are deferred today) |
-
-Set them from the config (SPEC §5.3):
-
-| Config | `U_MODE_PRESENT` | `S_MODE_PRESENT` | `PMP_REGIONS` |
-|---|---|---|---|
-| S1-Nano | 0 | 0 | 0 |
-| S1-Base / S1-AI | 1 | 0 | 16 |
-| S1-Linux | 1 | 1 | 16 |
+| Parameter | Default | Effect |
+|---|---|---|
+| `U_MODE_PRESENT` | `0` | CSRs gated on U exist; `mstatus.UXL` reads 2 |
+| `S_MODE_PRESENT` | `0` | CSRs gated on S exist; supervisor write masks apply |
+| `PMP_REGIONS` | `0` | `0` makes the PMP-gated CSRs illegal |
+| `HART_ID` | `0` | what `mhartid` reads |
+| `MISA_EXT` | `MISA_I` | extension letters ORed into `misa` |
+| `N_HW` | `4` | hardware write ports (trap entry writes four CSRs at once) |
 
 ## Behaviour
 
-- **Decode.** `csr_addr_i` is matched against `CSR_TABLE`. Only `impl`, `ro_zero` and `alias_of` CSRs are in the table. Absent, deferred and external CSRs miss the decoder, so they are illegal.
-- **Access check.** An access is illegal if any of these hold:
-  - the address is not decoded;
-  - it is config-gated off;
-  - `priv_i < min_priv`;
-  - it is a write to a `read_only` CSR;
-  - the CSR is `debug_only` (always illegal, because Debug Mode is not implemented).
-- **Writes.**
-  - A legal software write changes only the `write_mask` bits (plus `wmask_if_s` with S); every other bit keeps its value.
-  - CSRs with `has_warl` go through `s1_csr_legalize` first.
-  - An illegal write has no side effect: no storage change and no external write.
-  - `misa` and `ro_zero` CSRs accept writes legally and ignore them.
-- **Aliases.** `sstatus`, `sie` and `sip` use the storage of `view_of` (`mstatus`, `mie`, `mip`). They show only `view_mask` and write only their own `write_mask`.
-- **Reads.** Storage is ORed with the read-only constants for the config (`mstatus.UXL/SXL`, `misa`, `meds_s1_version`), then masked by `view_mask` for an alias. Storage is never set outside the writable bits, so no write-mask is needed on the read.
+**Writes.** A software write changes only the bits in the CSR's `write_mask` (WPRI). CSRs flagged
+`warl` then pass through [`s1_csr_legalize`](s1_csr_legalize.md), so a field can never hold an
+illegal value. Everything else in the register is preserved.
 
-## Exceptions and errors
+**Three reads do not come from storage:**
 
-`csr_illegal_o` = 1 means the caller must raise illegal-instruction (cause 2) and must not commit the write. The module drops the write itself as well.
+| CSR | Reads | Why |
+|---|---|---|
+| `mhartid` | the `HART_ID` parameter | it is a property of the instance |
+| `misa` | `MXL` from the table, letters from `MISA_EXT` | so `misa` cannot disagree with what was built |
+| `mip` | `MEIP`, `MTIP`, `MSIP` are the interrupt lines | they are not writable state |
+
+**Counters.** `mcycle` counts every clock and `minstret` every `instret_i`, unless the matching
+`mcountinhibit` bit is set.
+
+- A software write to a counter **wins** over that edge's increment: after `csrw minstret, x` the
+  register holds `x`, not `x + 1`.
+- `mcountinhibit` is read *before* the write to it on the same edge, so the instruction that sets
+  `IR` is still counted and the one that clears it is not. This is what the reference model does.
+
+**Storage** is flip-flops, not `meds_s1_sram`. CSRs are architectural registers, not a bulk memory:
+trap entry writes four on one edge and EX reads combinationally, neither of which a one-cycle SRAM
+can serve.
+
+### The CSRs of the machine-mode build
+
+88 are decoded. Everything else traps as an illegal instruction.
+
+| CSR | Address | Behaviour |
+|---|---|---|
+| `mvendorid`, `marchid`, `mimpid`, `mconfigptr` | `0xF11`–`0xF13`, `0xF15` | read-only zero |
+| `mhartid` | `0xF14` | read-only, `HART_ID` |
+| `mstatus` | `0x300` | `MIE`, `MPIE` writable; `MPP` reads M; `MPRV` reads 0 |
+| `misa` | `0x301` | read-only: RV64, letters `I`, `A`, `C`. Writes are ignored |
+| `mie` | `0x304` | `MEIE`, `MTIE`, `MSIE` |
+| `mtvec` | `0x305` | `BASE` and `MODE` (Direct, Vectored) |
+| `mcountinhibit` | `0x320` | `CY` and `IR` |
+| `mhpmevent3`–`31` | `0x323`–`0x33F` | read-only zero |
+| `mscratch`, `mcause`, `mtval` | `0x340`, `0x342`, `0x343` | fully writable |
+| `mepc` | `0x341` | bit 0 always zero (`IALIGN` = 16) |
+| `mip` | `0x344` | the interrupt lines; nothing is writable |
+| `mcycle`, `minstret` | `0xB00`, `0xB02` | counters |
+| `mhpmcounter3`–`31` | `0xB03`–`0xB1F` | read-only zero |
+| `meds_s1_version` | `0x7C0` | read-only platform version |
+
+`medeleg`, `mideleg` and the supervisor CSRs exist only with S-mode; `mcounteren` and `menvcfg` only
+with U-mode. The full table with every field is generated into the documentation site from
+`core_csr.yaml`.
 
 ## Verification status
 
 | Layer | Status | Where |
 |---|---|---|
-| Lint | clean in isolation (`verilator -Wall`) | `make lint` |
-| Unit test | 30 checks, 25 pass; the 5 failures are stale expectations (see Known limitations) | `verif/unit/tb_s1_csr_file.sv` |
-| Co-simulation | not applicable yet | |
-| Formal | none | |
+| Lint | clean | `make lint` |
+| Unit test | 71,665 checks on two builds (M, and M+U): legality of all 4096 addresses from each mode, reset values, masked and legalised writes to every CSR, counters, `mip`, write priority | `verif/unit/tb_s1_csr_file.sv` |
+| Mutation | 15 of 15 non-equivalent planted bugs caught | |
+| Architectural tests | covered through `s1_cpu`: `Sm` 27/27, `Zicsr` 6/6 | `make act4` |
 
 ## Known limitations
 
-- **Ports are not the `s1_core` set yet.** The `s1_core` set is `csr_re`, a combinational `csr_rdata`, `csr_commit` (`csr_upd_t`), `trap_req_t`, `mret`, `trap_vec`, `mepc`, `priv_*` and `irq_*`. Migration waits for the owner of `trap_req_t`/`csr_upd_t`; they are defined in open PR #14, not on `main`.
-- **There is no `csr_re_i`.** Every addressed cycle counts as an access.
-- **xRET.**
-  - This module cannot turn an `mret` from below M into an illegal-instruction trap. EX does not query the CSR file for xRET, and `s1_core`'s `mret_o` merges MRET, SRET and DRET.
-  - The refusal will be a state-only refusal (no privilege or `mstatus` change).
-  - The trap itself needs the core-side fix raised on PR #21. See `csr_access_matrix.md` ASSUMPTION-9.
-- **`mhartid` reads 0.** A `HART_ID` parameter is not wired yet.
-- **The counter-enable and `satp`/TVM checks** are added when counters and S-mode land.
-- **Stale unit-test expectations.** With the defaults, `tb_s1_csr_file` expects:
-  - `mstatus` = 0, but `UXL=2` now reads back;
-  - writable `medeleg`/`mideleg`, but they are S-gated.
-- **The `stvec` MODE check passes vacuously**, because its write is suppressed.
-
-## Open questions
-
-See `rtl/core/csr/csr_access_matrix.md` ASSUMPTION-1 to 18.
+- **Read mux size.** The query compares the address against all 88 entries and muxes 64 bits from
+  them, in EX. That is fine in simulation; it has not been through synthesis and may want a
+  registered or two-level decode when timing is measured.
+- **`mhpmcounter` / `mhpmevent` are read-only zero.** SPEC §12's event counters are not built.
+- **U-mode fields are incomplete** (`mstatus.TW`, `mcounteren`, `menvcfg`): see [`s1_csr`](s1_csr.md).
+- **External CSRs** are never emitted into the table by the generator, so the external port is
+  wired but unused.

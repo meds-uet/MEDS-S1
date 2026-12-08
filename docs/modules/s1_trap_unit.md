@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| **Status** | WIP — cleaned to the PR #19 review; `s1_core` port migration pending |
+| **Status** | COMPLETE for the machine-mode build. U-mode paths unit-tested; S-mode paths present, untested |
 | **Owner** | @AbdurRahman020 |
-| **Backup** | _(assign at Phase-0 review)_ |
+| **Backup** | _(assign)_ |
 | **Project** | T-03 CSR file, trap unit, privilege |
 | **Spec** | SPEC §10.1, §10.3; RISC-V privileged spec trap entry and xRET |
 | **Source** | `rtl/core/csr/s1_trap_unit.sv` |
@@ -29,7 +29,7 @@ This module holds the hart's privilege mode. It turns a retiring trap, `mret` or
 | `sret_valid_i` | in | 1 | an `sret` retires | one cycle, at retire |
 | `mstatus_rdata_i`, `medeleg_rdata_i`, `mideleg_rdata_i`, `mepc_rdata_i`, `mtvec_rdata_i` | in | `XLEN` | current M-mode trap CSRs | the CSR file's raw taps, valid in the retire cycle |
 | `sepc_rdata_i`, `stvec_rdata_i` | in | `XLEN` | current S-mode trap CSRs | used only with S-mode; S status bits come from `mstatus` |
-| `hw_we_o[4]`, `hw_addr_o[4]`, `hw_wdata_o[4]` | out | 1, 12, `XLEN` | CSR writes for this action | combinational; slot 0 `xepc`, 1 `xcause`, 2 `xtval`, 3 `mstatus` |
+| `hw_we_o`, `hw_addr_o`, `hw_wdata_o` `[N_HW]` | out | 1, 12, `XLEN` each | CSR writes for this action | combinational, packed arrays; slot 0 `xepc`, 1 `xcause`, 2 `xtval`, 3 `mstatus` |
 | `redirect_valid_o`, `redirect_pc_o` | out | 1, `XLEN` | fetch redirect | combinational, in the same cycle as the request |
 | `priv_mode_o` | out | `priv_lvl_e` | current privilege | registered |
 
@@ -39,7 +39,7 @@ This module holds the hart's privilege mode. It turns a retiring trap, `mret` or
 **Reset state:** priv = M, no writes, no redirect.
 
 **Trap entry beats a software CSR write.**
-- If a retiring CSR write (`csr_commit`, today the CSR file's `csr_we_i`) and trap entry write the same CSR in the same cycle, the trap entry value is stored.
+- If a retiring CSR write (`csr_commit`) and trap entry write the same CSR in the same cycle, the trap entry value is stored.
 - `s1_csr_file` applies the `hw_*` writes after the software write on the same edge.
 - WB never commits a trapping instruction, so the overlap happens only when an interrupt replaces a commit. The rule makes the result defined either way.
 
@@ -47,10 +47,10 @@ This module holds the hart's privilege mode. It turns a retiring trap, `mret` or
 
 | Parameter | Default | Legal range | Effect |
 |---|---|---|---|
-| `U_MODE_PRESENT` | 1 | 0, 1 | after `mret`, MPP becomes U; without U it becomes M |
+| `U_MODE_PRESENT` | 0 | 0, 1 | after `mret`, MPP becomes U; without U it becomes M |
 | `S_MODE_PRESENT` | 0 | 0, 1 | enables delegation to S and `sret` |
 
-Set both from the config (SPEC §5.3), with the same values as `s1_csr_file`.
+[`s1_csr`](s1_csr.md) sets both, with the same values as `s1_csr_file`. `N_HW` (4) is derived; do not override it.
 
 ## Behaviour
 
@@ -74,35 +74,24 @@ Set both from the config (SPEC §5.3), with the same values as `s1_csr_file`.
 
 ## Exceptions and errors
 
-This module raises nothing. An `mret` outside M, or an `sret` outside S, changes no state and does not redirect.
+This module raises nothing. An `mret` outside M, or an `sret` outside S, changes no state and does not redirect — and never reaches here: the pipeline turns an `MRET` below M into an illegal-instruction trap (in `s1_execute`, and again at commit in `s1_wb`), and decodes `SRET` as illegal.
 
 ## Verification status
 
 | Layer | Status | Where |
 |---|---|---|
 | Lint | clean | `make lint` |
-| Unit test | about 36,500 checks (the random phase varies the count) on Verilator 5.046 and 5.020. Runs against `s1_csr_file`; the scoreboard compares redirect and CSR state every cycle against a field-level reference model. M and U only: the S-mode paths (delegation, `sret`) are not covered yet. | `verif/unit/tb_s1_trap_unit.sv` |
-| Co-simulation | not applicable yet | |
+| Unit test | 36,502 checks. Runs against the real `s1_csr_file`; a scoreboard compares the redirect and the CSR state every cycle with a field-level reference model. M and U only: the S-mode paths (delegation, `sret`) are not covered. | `verif/unit/tb_s1_trap_unit.sv` |
+| Architectural tests | covered through `s1_cpu`: `Exceptions` 7/7, `InterruptsSm` 8/8, `Sm` 27/27 (includes `MRET` and vectored `mtvec`) | `make act4` |
 | Formal | none | |
 
 ## Known limitations
 
-- **xRET outside its mode does not trap.**
-  - Ignoring an `mret` below M keeps the state, but the core's WB (PR #21) still redirects to `mepc`, and the instruction retires instead of raising illegal-instruction.
-  - EX does not query the CSR file for xRET, and `s1_core`'s `mret_o` merges MRET, SRET and DRET.
-  - The fix is on the core side; see `csr_access_matrix.md` ASSUMPTION-9.
-- **`sret` is honoured only in S.** The privileged spec also allows `sret` in M (when TSR is clear). `mstatus.TSR` is not implemented (ASSUMPTION-13).
-- **The ports are not the `s1_core` set.** `s1_core` expects:
-  - `trap_req_t` in, and one `mret` in;
-  - `trap_vec`/`mepc` out instead of a redirect;
-  - `priv`/`priv_data` out;
-  - `irq_*` out, produced by `s1_irq_prio`.
-
-  The migration waits for the owner of `trap_req_t`/`csr_upd_t`, which are defined only in open PR #14.
-- **Debug Mode is out of scope for T-03** and not implemented here.
-- **MPP legality is not config-aware yet.** `s1_csr_legalize` accepts only U and M. So with S-mode a software write of MPP = S becomes U, and on S1-Nano (no U) the reset value of MPP (U) is not legal.
-- **The `hw_*` writes bypass the CSR file's masks**, so this module writes only legal values.
+- **`sret` is honoured only in S.** The privileged spec also allows `sret` in M (when TSR is clear). `mstatus.TSR` is not implemented, and no build has S-mode.
+- **S-mode paths are untested.** Delegation through `medeleg`/`mideleg` and `sret` are written but no testbench or architectural test reaches them.
+- **Debug Mode** is not implemented.
+- **The `hw_*` writes bypass the CSR file's masks**, so this module must only ever write legal values. It does: `MPP` is always a mode that exists.
 
 ## Open questions
 
-- See `rtl/core/csr/csr_access_matrix.md` ASSUMPTION-1, -2, -9 and -13.
+- See `rtl/core/csr/csr_access_matrix.md` ASSUMPTION-1, -2 and -13.

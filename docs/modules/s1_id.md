@@ -2,16 +2,20 @@
 
 | | |
 |---|---|
-| **Status** | WIP, unit-verified; not yet reviewed |
+| **Status** | COMPLETE — unit-verified and ACT4-verified in the pipeline |
+| **Owner** | Ayesha Anwar (@ayeshaanwaar05) |
+| **Backup** | _(assign)_ |
 | **Project** | T-02 (backend) |
 | **Spec** | SPEC §7.2, §8.1 |
-| **Source** | `rtl/core/s1_id.sv`, `rtl/core/s1_hazard.sv` (uses `s1_decode`, `s1_regfile`) |
+| **Source** | `rtl/core/s1_id.sv` (uses [`s1_decode`](s1_decode.md), [`s1_hazard`](s1_hazard.md); reads [`s1_regfile`](s1_regfile.md)) |
 | **Testbench** | `verif/unit/tb_s1_id.sv`, `verif/unit/tb_s1_hazard.sv` |
 
 ## Purpose
 
 The ID stage: decodes the IF/ID instruction, resolves `rs1`/`rs2`, stalls on hazards and registers the
 result into ID/EX. `s1_hazard` is the combinational operand-dependence check inside it.
+
+![The decode stage](../figures/core-04-decode.svg)
 
 ## Interface contract
 
@@ -25,6 +29,7 @@ result into ID/EX. `s1_hazard` is the combinational operand-dependence check ins
 | `memwb_pend_i`, `memwb_rd_i`, `memwb_rd_we_i` | in | a MEM/WB entry still waiting on the D$ |
 | `downstream_busy_i` | in | EX/MEM, MEM/WB, WB and the store buffer are not all empty |
 | `ex_valid_o`, `ex_ready_i`, `ex_o` | out/in/out | ID/EX register, `id_ex_t` |
+| parameters `MXIF_EN`, `RV64M_EN`, `ZICBO_EN` | | passed to `s1_decode`; see its page |
 | `perf_load_use_o`, `perf_hazard_stall_o` | out | one pulse per stalled cycle |
 
 ## Behaviour
@@ -55,12 +60,14 @@ reads and writes nothing, so it cannot stall.
 |---|---|
 | `tb_s1_hazard` | 600,000 checks against a model that walks the writers youngest first |
 | `tb_s1_id` | 36 directed checks: flow, both forward selects, load-use at each stage, AMO, `x0`, CSR serialisation, fetch exception, flush, mispredict block, back-pressure, field pass-through |
-| Stacked core | a 48-instruction smoke program (not committed) with dependent chains, load-use, a loop, JAL/JALR ran on the stacked core against an independent model, with and without random memory stalls |
+| Architectural tests | covered through `s1_cpu`: 170/170, with and without random memory stalls (`make act4 STALL=1`) — the stalls are what exercise load-use, pending-MEM/WB and serialisation under back-pressure |
 
 ## Known limitations
 
 - Younger instructions may execute speculatively behind an older instruction that will trap, until the
   trap reaches WB (a younger load can reach the D$). The same holds for the rest of this pipeline.
-- Decode is `s1_decode`'s: it must give loads, stores, JALR and LR/SC/AMO `ALU_ADD` with `op2_is_imm`
-  (and `imm = 0` for LR/SC/AMO) because `s1_execute` takes the address from the ALU, and must mark
-  `SRET`, `DRET` and `SFENCE.VMA` illegal.
+- Decode is `s1_decode`'s: it gives loads, stores, JALR and LR/SC/AMO `ALU_ADD` with `op2_is_imm`
+  (and `imm = 0` for LR/SC/AMO) because `s1_execute` takes the address from the ALU, and marks
+  `SRET`, `DRET` and `SFENCE.VMA` illegal. `tb_s1_decode` checks both.
+- A serialised instruction (CSR, `ECALL`, `EBREAK`, `MRET`, `WFI`, `FENCE`, `FENCE.I`) waits for an
+  empty pipeline and a drained store buffer, so each costs several cycles.

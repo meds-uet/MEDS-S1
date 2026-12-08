@@ -4,11 +4,11 @@
 |---|---|
 | **Status** | COMPLETE |
 | **Owner** | @Ammarahwakeel |
-| **Backup** | _(assign at Phase-0 review)_ |
+| **Backup** | _(assign)_ |
 | **Project** | T-02 |
 | **Spec** | SPEC §7.1, §7.2, §9.2; INTERFACES.md §1.8 |
 | **Source** | `rtl/core/s1_decode.sv` |
-| **Testbench** | `verif/unit/tb_s1_decode.sv` — 573 checks |
+| **Testbench** | `verif/unit/tb_s1_decode.sv` — 930 checks |
 
 ## Purpose
 
@@ -47,6 +47,11 @@ discards `x0` writes. The CSR unit must apply the Zicsr side-effect rules itself
 | Parameter | Default | Legal range | Effect |
 |---|---|---|---|
 | `MXIF_EN` | `1'b1` | 0, 1 | 1: unrecognised encodings are MXIF candidates. 0: they are illegal. |
+| `RV64M_EN` | `1'b1` | 0, 1 | 0: every RV64M encoding is illegal. Use it when no multiplier/divider is attached to EX — decoding them anyway would stall EX for ever. |
+| `ZICBO_EN` | `1'b1` | 0, 1 | 0: the four cache-block operations are illegal. Use it when nothing executes them — `CBO.ZERO` retired as a no-op would leave memory unzeroed. |
+
+The defaults decode everything the decoder knows. `s1_core` passes `0` for `RV64M_EN` and `ZICBO_EN`
+today, because that is what the core has attached; `tb_s1_decode` tests both settings.
 
 ## Behaviour
 
@@ -90,16 +95,23 @@ Anything not listed here is unrecognised.
 | BRANCH (`is_branch`, `cmp_op`) | 1 | 1 | 0 | 0 | 0 | B |
 | LOAD (`is_load`) | 1 | 0 | 1 | 0 | 1 | I |
 | STORE (`is_store`) | 1 | 1 | 0 | 0 | 1 | S |
-| LR | 1 | 0 | 1 | 0 | 0 | — |
-| SC, AMO* | 1 | 1 | 1 | 0 | 0 | — |
-| CBO.* | 1 | 0 | 0 | 0 | 0 | — |
+| LR | 1 | 0 | 1 | 0 | 1 | 0 |
+| SC, AMO* | 1 | 1 | 1 | 0 | 1 | 0 |
+| CBO.* | 1 | 0 | 0 | 0 | 1 | 0 |
 | FENCE, FENCE.I, ECALL, EBREAK, MRET, WFI | 0 | 0 | 0 | 0 | 0 | — |
 | CSRR{W,S,C} | 1 | 0 | 1 | 0 | 0 | — |
 | CSRR{W,S,C}I (`csr_imm`) | 0 | 0 | 1 | 0 | 0 | `uimm` |
 | MXIF candidate | 1 | 1 | 1 | 0 | 0 | — |
 
 For JAL and JALR, the ALU operands give the target; the link value `pc+4` is not encoded in the
-bundle. AMO and CBO addresses are `rs1` with no offset.
+bundle.
+
+**The address contract with `s1_execute`.** EX has no address adder of its own: every memory address
+is the ALU result `rs1 + imm`. So *every* instruction that addresses memory decodes as `ALU_ADD` with
+`op2_is_imm = 1`. LR, SC, AMO and CBO address `rs1` with no offset, so they carry `imm = 0`. This
+matters most for SC and AMO, which also read `rs2` — as **data**. If `op2_is_imm` were clear, EX
+would add the data into the address. `verif/unit/tb_s1_decode_contract.svh` checks this for every
+memory-addressing instruction.
 
 ### Unrecognised encodings
 
@@ -123,22 +135,20 @@ None. Illegality is reported in `decoded_o.illegal`; the trap is raised downstre
 
 | Layer | Status | Where |
 |---|---|---|
-| Lint | clean on all four configs | `make lint CONFIG=<name>` |
-| Unit test | **573 checks** — every instruction in the table above, 9 pseudo-instructions, reserved-encoding spot checks under both `MXIF_EN` values, compressed-encoding guard | `make test-unit TB=s1_decode` |
-| Co-simulation | not yet | |
-| Formal | not yet | |
+| Lint | clean | `make lint` |
+| Unit test | **930 checks** — every instruction in the table above, 9 pseudo-instructions, reserved-encoding spot checks under both `MXIF_EN` values, the compressed-encoding guard, the address contract for every memory-addressing instruction, and a third DUT built with `RV64M_EN = 0`, `ZICBO_EN = 0` | `make test-unit TB=s1_decode` |
+| Architectural tests | covered through `s1_cpu`: `I` 51/51, `Zca` 32/32, `Zaamo` 18/18, `Zalrsc` 4/4, `Zicsr` 6/6 | `make act4` |
+| Formal | none | |
 
 ## Known limitations
 
-- **No per-config ISA gating.** The decoder accepts the union of all configs' ISAs (SPEC §5.3):
-  A, Zicsr, Zifencei, Zicbom and Zicboz are recognised on every config, including those whose
-  ISA string excludes them. `MXIF_EN` is the only configuration input.
-- **SRET, DRET and SFENCE.VMA are not decoded.** The core is M+U only (`misa.S` reads 0, SPEC
-  §10.1) and has no Debug Mode yet, so they are unrecognised encodings like any other. They cannot
-  be decoded without a privilege check, and nothing downstream performs one at retire. They return
-  with S-mode and the debug module, gated on the privilege or Debug state.
-- **MRET is decoded in every privilege level.** The decoder has no privilege input; EX must raise
-  illegal-instruction for MRET when `priv_i != PRIV_M`.
+- **ISA gating is partial.** `RV64M_EN` and `ZICBO_EN` remove RV64M and Zicbom/Zicboz. A, Zicsr and
+  Zifencei are always recognised; there is no switch for them because the core always executes them.
+- **SRET, DRET and SFENCE.VMA are not decoded.** The core has no S-mode (`misa.S` reads 0, SPEC
+  §10.1) and no Debug Mode, so they are unrecognised encodings like any other. They return with
+  S-mode and the debug module.
+- **MRET is decoded in every privilege level.** The decoder has no privilege input. `s1_execute`
+  raises illegal-instruction for `MRET` below machine mode, and `s1_wb` checks again at commit.
 - **No opcode routing from `soc.yaml`.** SPEC §7.2 allows `soc.yaml` to route opcodes to the
   coprocessor; the decoder only routes encodings it does not recognise.
 - **Encodings longer than 32 bits** (`instr_i[4:2] = 111`) are treated as unrecognised and become

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | WIP |
+| **Status** | WIP — unit-verified; **not attached to the core** |
 | **Owner** | Faisal Habib (FYDP Group 34) |
 | **Backup** | Fahad Ali, Abdullah Rasheed Butt |
 | **Project** | R-03 |
@@ -62,9 +62,9 @@ If any refill beat answers with `err`, the line is not kept and the response car
 
 | Layer | Status | Where |
 |---|---|---|
-| Lint | clean, four configs | |
+| Lint | clean | `make lint` |
 | Unit test | 1068 checks in 7 tests: load and store hit / miss / eviction, refill error | `verif/unit/tb_s1_dcache_basic.sv` |
-| Co-simulation | not applicable | |
+| Architectural tests | not covered: it is not in the core | |
 | Formal | not yet | |
 
 ## Known limitations
@@ -76,5 +76,9 @@ If any refill beat answers with `err`, the line is not kept and the response car
 
 ## Open questions
 
-- #38 is building the I$ for R-03, and R-03 should end with one design for I and D; to be agreed
-  with #38.
+- R-03 has two caches with nothing shared: this one and [`s1_icache`](s1_icache.md). They should
+  end as one design, parameterised for I and D.
+- **Attaching it.** The front side speaks I2 MEM-REQ, as `s1_cpu`'s `dmem` port does, so it is close.
+  What is missing before it can sit on that port: the memory side moves a whole 512-bit line in one
+  transfer (nothing on the other side does that), there is no uncached path for device regions, and
+  `FENCE` / cache-block operations are not handled.

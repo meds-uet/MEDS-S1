@@ -4,7 +4,7 @@
 |---|---|
 | **Status** | COMPLETE |
 | **Owner** | Ayesha Anwar (@ayeshaanwaar05) |
-| **Backup** | _(assign at the T-01 design review)_ |
+| **Backup** | _(assign)_ |
 | **Project** | T-01 (core frontend) |
 | **Spec** | SPEC §7.1 (C expansion at the IF/ID boundary), SCOPE_CONTRACT §3 (no compressed MXIF channel); RISC-V Unprivileged ISA, "C" chapter, RV64C column |
 | **Source** | `rtl/core/s1_rvc_expand.sv` |
@@ -13,7 +13,7 @@
 ## Purpose
 
 Turns one 16-bit RV64C parcel into the 32-bit instruction it abbreviates, or flags it as reserved.
-SPEC §7.1 puts expansion at the IF/ID boundary so that decode, the completion buffer and MXIF only
+SPEC §7.1 puts expansion at the IF/ID boundary so that decode, the rest of the pipeline and MXIF only
 ever see 32-bit encodings. That choice lets MXIF-1.0 omit CV-X-IF's compressed channel. It is a
 separate module from `s1_fetch` because it is a pure function of 16 bits. That makes it the one
 block in the frontend that can be verified exhaustively, and it keeps the decoding tables out of
@@ -90,7 +90,7 @@ None raised directly; `illegal_o` is information for the caller.
 | Unit test | **131 177 checks**: all 65 536 inputs against the reference model (`illegal_o` and `instr_o` each), 44 assembler-derived vectors, 10 named reserved encodings, 6 named HINTs | `verif/unit/tb_s1_rvc_expand.sv` |
 | Reference model | `verif/common/rvc_golden.svh`, written in a different style (integer immediates and generic format encoders). **Cross-checked once, exhaustively, against GNU `objdump`** on all 49 152 compressed encodings: zero semantic differences. The one intended disagreement is `0x6101` (`C.ADDI16SP` with `nzimm = 0`), which objdump decodes leniently and the spec reserves | procedure below |
 | Mutation | re-injecting the first version's `C.LDSP` offset bug (bit 8 dropped) fails the testbench on the first affected encoding | |
-| Co-simulation | covered indirectly once R-05 lands | |
+| Architectural tests | covered through `s1_cpu`: `Zca` 32/32 | `make act4` |
 | Formal | not needed; the input space is enumerated | |
 
 To repeat the objdump cross-check: dump `rvc_golden()` for every parcel, write the compressed

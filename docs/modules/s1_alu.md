@@ -14,7 +14,7 @@
 
 The integer ALU and branch comparator for the EX stage. It exists as a separate module because the
 branch comparator and the arithmetic result are needed by different consumers in the same cycle
-(the branch unit and the completion buffer), and because it is the smallest useful thing a new
+(the branch comparison and the address calculation), and because it is the smallest useful thing a new
 contributor can read end to end.
 
 ## Interface contract
@@ -71,7 +71,7 @@ None. This module cannot fault. Illegal-operation detection belongs to the decod
 |---|---|---|
 | Lint | clean, no waivers | `make lint` |
 | Unit test | **4206 checks** — 100 corner pairs × 16 ops, W-form traps, comparator sweep, 2000 random | `verif/unit/tb_s1_alu.sv` |
-| Co-simulation | covered indirectly once R-05 lands | |
+| Architectural tests | covered through `s1_cpu`: 170/170 | `make act4` |
 | Formal | not yet | candidate for T-07 |
 
 ## Known limitations

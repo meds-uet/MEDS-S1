@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| **Status** | WIP (unit-verified; waiting on ratification of the fetch interface, then integration) |
+| **Status** | COMPLETE in function — unit-verified and ACT4-verified in the pipeline. The `fetch_req`/`fetch_rsp` interface it defines is not ratified in INTERFACES.md yet |
 | **Owner** | Ayesha Anwar (@ayeshaanwaar05) |
-| **Backup** | _(assign at the T-01 design review)_ |
+| **Backup** | _(assign)_ |
 | **Project** | T-01 (core frontend) |
 | **Spec** | SPEC §6, §7.1, §8.2; INTERFACES.md §2 (I2 MEM-REQ) |
 | **Source** | `rtl/core/s1_fetch.sv`; instantiates `s1_rvc_expand` ([page](s1_rvc_expand.md), separate PR) |
@@ -183,10 +183,11 @@ target is dropped. There are no page faults in v1 (no MMU); see open question 3.
 
 | Layer | Status | Where |
 |---|---|---|
-| Lint | clean, no waivers, all four configs | `make lint` |
-| Unit test | **326 434 checks.** Every instruction delivered is scoreboarded against a reference model that walks the memory image with the golden expander and golden BTFN (20 983 instructions). Protocol properties are checked every cycle. Counts are from Verilator 5.020, the CI version; they shift slightly with the simulator's random stream. | `verif/unit/tb_s1_fetch.sv` |
+| Lint | clean | `make lint` |
+| Unit test | **369,828 checks.** Every instruction delivered is scoreboarded against a reference model that walks the memory image with the golden expander and golden BTFN (20 983 instructions). Protocol properties are checked every cycle. Counts are from Verilator 5.020, the CI version; they shift slightly with the simulator's random stream. | `verif/unit/tb_s1_fetch.sv` |
 | Mutation | 12 hand-inserted bugs, 12 caught (table below) | |
-| Co-simulation | not yet; covered once R-05 lands | |
+| Architectural tests | covered through `s1_cpu`: 170/170, including `Zca` 32/32 (every compressed instruction, and 32-bit instructions that straddle a fetch beat) and `Zifencei` | `make act4` |
+| Co-simulation | not run (R-05) | |
 | Formal | not yet. Good candidates: payload stability, ≤1 outstanding, credit invariant | T-07 |
 
 What the testbench covers:
@@ -246,6 +247,7 @@ accept the register-file read one cycle later, which adds a cycle to the front e
   done. The registered retire redirect gives it one cycle's head start.
 - `errcode` is ignored; every fetch error is an access fault.
 - Tested only at `XLEN = 64`, `FETCH_BUF_HW = 8`.
+- **Fetch is not PMP-checked.** An instruction access fault comes only from the bus response (`imem_rsp_i.err`).
 
 ## Open questions
 
@@ -260,5 +262,6 @@ accept the register-file read one cycle later, which adds a cycle to the front e
 3. **I2 `errcode` encoding** is undefined. Phase 5 needs at least access-fault vs page-fault.
 4. **I2 beat requests.** This module requests the whole `XLEN` beat (`size = 3`, `be` all ones), so no
    lane convention is needed on the I$ side.
-5. **`cb_entry_t` has one `instr` field**, but RVFI needs the raw bits and MXIF needs the expanded
-   ones. The completion buffer needs `instr_raw` (or `compressed` plus the parcel) as well.
+5. **Raw and expanded encodings.** RVFI and `mtval` need the instruction as fetched, MXIF needs the
+   expanded one. Both travel in `fetch_rsp_t` today (`instr_raw`, `instr`); a completion buffer, if
+   one is ever built (ADR-0004), needs both too.

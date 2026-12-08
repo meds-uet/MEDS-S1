@@ -4,7 +4,7 @@
 |---|---|
 | **Status** | COMPLETE |
 | **Owner** | @Ammarahwakeel |
-| **Backup** | _(assign at Phase-0 review)_ |
+| **Backup** | _(assign)_ |
 | **Project** | T-02 (core backend: decode, register file) |
 | **Spec** | SPEC §6, §7.2, §9.2, §17; `specs/INTERFACES.md` §8 |
 | **Source** | `rtl/core/s1_regfile.sv` |
@@ -98,10 +98,10 @@ None. This module cannot fault.
 
 | Layer | Status | Where |
 |---|---|---|
-| Lint | clean on all four configs | `make lint CONFIG=<name>` |
+| Lint | clean | `make lint` |
 | Unit test | **10180 checks** against a shadow register file: `x0`, read-back of every register on every port, both write bypasses, a held address across back-to-back writes, and a 5000-cycle soak with reads on every port every cycle and writes on most | `make test-unit TB=s1_regfile` |
-| Co-simulation | not yet — needs the core integrated (R-05) | |
-| Formal | not yet | |
+| Architectural tests | covered through `s1_cpu`: 170/170 | `make act4` |
+| Formal | none | |
 
 ## Known limitations
 

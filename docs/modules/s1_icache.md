@@ -2,15 +2,19 @@
 
 | | |
 |---|---|
-| **Status** | COMPLETE — behavioural model verified |
+| **Status** | WIP — unit-verified; **not attached to the core** |
 | **Owner** | @MuhammadUsman0001 |
 | **Backup** | _(assign)_ |
 | **Project** | R-03 (caches, Zicbom and the SRAM wrapper) |
 | **Spec** | SPEC §15, INTERFACES.md §8 |
-| **Source** | `rtl/core/s1_icache.sv` (top), `rtl/core/s1_icache_controller.sv`, `rtl/core/s1_icache_datapath.sv` |
-| **Testbench** | `verif/unit/tb_s1_icache.sv` (33 checks), `tb_s1_icache_controller.sv` (25 checks), `tb_s1_icache_datapath.sv` (28 checks) |
+| **Source** | `rtl/cache/s1_icache.sv` (top), [`s1_icache_controller`](s1_icache_controller.md), [`s1_icache_datapath`](s1_icache_datapath.md) |
+| **Testbench** | `verif/unit/tb_s1_icache.sv` (33 checks), `tb_s1_icache_controller.sv` (27 checks), `tb_s1_icache_datapath.sv` (28 checks) |
 
 ## Purpose
+
+> **Not in the assembled core.** `s1_cpu`'s instruction port is plain I2 MEM-REQ and nothing is
+> cached today. This cache cannot be put on that port as it stands; "What stands between this and
+> the core" below says why.
 
 The S1-Core instruction cache. Read-only, blocking, 2-way set-associative
 fetch cache. Serves instruction fetches from the IF stage and issues a
@@ -90,16 +94,25 @@ Read latency is one cycle, registered output, per `meds_s1_sram`.
 |---|---|---|
 | Lint | clean | `make lint` |
 | Unit test — datapath | **28 checks, all passing** | `verif/unit/tb_s1_icache_datapath.sv` |
-| Unit test — controller | **25 checks, all passing** | `verif/unit/tb_s1_icache_controller.sv` |
+| Unit test — controller | **27 checks, all passing** | `verif/unit/tb_s1_icache_controller.sv` |
 | Integration test | **33 checks, all passing** | `verif/unit/tb_s1_icache.sv` |
 | Formal | not yet | — |
 
-**Testbench evidence:**
-```
-=== PASS : 33 checks ===   (tb_s1_icache)
-=== PASS : 28 checks ===   (tb_s1_icache_datapath)
-=== PASS : 25 checks ===   (tb_s1_icache_controller)
-```
+Not covered by the architectural tests: it is not in the core.
+
+## What stands between this and the core
+
+These are the open review items. Until they are closed the cache stays a stand-alone module.
+
+1. **The request port is not I2 MEM-REQ.** There is no `ready`: a request that arrives while the FSM
+   is busy is ignored and the requester cannot tell. `s1_fetch` speaks I2, with valid/ready on both
+   channels and a 64-bit beat.
+2. **Three cycles per hit** (IDLE → LOOKUP → HIT). Fetch needs a word per cycle; as written the
+   cache would cap the core near 0.33 instructions per cycle.
+3. **No fault path and no `FENCE.I`.** `rsp_error_o` is tied low and nothing invalidates lines.
+4. **R-03 has two caches with nothing shared** — this one and [`s1_dcache_basic`](s1_dcache_basic.md):
+   different FSMs, different replacement state, different CPU interfaces. They should end as one
+   design, parameterised for I and D.
 
 ## Known limitations
 
@@ -118,4 +131,5 @@ Read latency is one cycle, registered output, per `meds_s1_sram`.
 
 ## Open questions
 
--None for now
+- Should the I$ keep per-set LRU in an SRAM (padded to a byte, with write-forwarding), or in flops
+  as the D$ does? Review suggested flops.

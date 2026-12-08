@@ -2,58 +2,60 @@
 
 | | |
 |---|---|
-| **Status** | WIP — current rules predate ASSUMPTION-1 and -3 |
+| **Status** | COMPLETE for the machine-mode build |
 | **Owner** | @AbdurRahman020 |
-| **Backup** | _(assign at Phase-0 review)_ |
-| **Project** | T-03 CSR file, trap unit, privilege |
-| **Spec** | SPEC §10.2; RISC-V privileged spec WARL fields |
+| **Backup** | _(assign)_ |
+| **Project** | T-03 (CSR file and trap architecture) |
+| **Spec** | SPEC §10.2; RISC-V privileged specification (`mtvec`, `mstatus`) |
 | **Source** | `rtl/core/csr/s1_csr_legalize.sv` |
-| **Testbench** | covered through `verif/unit/tb_s1_csr_file.sv` |
+| **Testbench** | tested through `verif/unit/tb_s1_csr_file.sv` |
 
 ## Purpose
 
-This is purely combinational logic that turns a software write into a legal value for CSR fields that a write mask alone cannot handle (WARL). It is the only hand-written per-address logic in the CSR path. `s1_csr_file` routes a write here only when the CSR's `has_warl` bit in `s1_csr_pkg::CSR_TABLE` is set.
+A **WARL** field (*write any, read legal*) accepts any value software writes, but only ever holds a
+legal one. `s1_csr_file` already handles reserved bits with a write mask. What is left is the few
+fields whose legal set depends on the value written or on how the core was built, and those are
+decided here — the one hand-written piece of CSR logic.
+
+Only CSRs flagged `warl: true` in `core_csr.yaml` are routed through this module.
 
 ## Interface contract
 
-| Signal | Dir | Width | Meaning | Contract |
-|---|---|---|---|---|
-| `csr_addr_i` | in | 12 | address of the CSR being written | |
-| `wdata_i` | in | `XLEN` | write data, already masked by `write_mask` | the caller masks first |
-| `legal_wdata_o` | out | `XLEN` | the value to store | equals `wdata_i` for any CSR without a rule |
-
-**Handshake:** none. **Latency:** combinational. **Backpressure:** none. **Reset state:** stateless.
+| Signal | Dir | Meaning |
+|---|---|---|
+| `csr_addr_i` | in | which CSR is being written |
+| `wdata_i` | in | the write data, already masked for reserved bits |
+| `old_i` | in | the value the CSR holds now |
+| `legal_wdata_o` | out | the value to store. Combinational |
 
 ## Parameters
 
-None. The datapath width is `s1_pkg::XLEN`.
+| Parameter | Default | Effect |
+|---|---|---|
+| `U_MODE_PRESENT` | `0` | U is a legal `MPP`; `MPRV` is writable |
+| `S_MODE_PRESENT` | `0` | S is a legal `MPP` |
 
 ## Behaviour
 
-| CSR | Rule today |
-|---|---|
-| `mtvec` (0x305), `stvec` (0x105) | MODE ≥ 2 becomes Direct (00); BASE is unchanged |
-| `mstatus` (0x300) | an MPP that is not U (00) or M (11) becomes U |
+| Field | Rule | Why |
+|---|---|---|
+| `mtvec.MODE`, `stvec.MODE` | 0 (Direct) and 1 (Vectored) are stored. A reserved value (2, 3) keeps the MODE the register already has. **BASE is still written.** | the privileged spec leaves this to the implementation; this is the choice the reference model is configured with (`xtvec_mode: Xtvec_Ignore`) |
+| `mstatus.MPP` | only a mode the build has. Anything else becomes the lowest mode present: U with U-mode, otherwise M | `MPP` must never name a mode `MRET` cannot return to. On a machine-mode-only build `MPP` therefore always reads `11` |
+| `mstatus.MPRV` | forced to 0 without U-mode | `MPRV` is read-only zero when there is no mode below M |
 
-## Exceptions and errors
-
-None. A WARL write never traps; it is legalised.
+Every other CSR passes through unchanged.
 
 ## Verification status
 
 | Layer | Status | Where |
 |---|---|---|
 | Lint | clean | `make lint` |
-| Unit test | the mtvec MODE and MPP checks in the CSR file testbench | `verif/unit/tb_s1_csr_file.sv` |
-| Co-simulation | not applicable yet | |
-| Formal | none | |
+| Unit test | every `warl` CSR is written with all-ones, all-zeros and 40 random values on both builds; `MPP` is swept over all four encodings | `verif/unit/tb_s1_csr_file.sv` |
+| Mutation | all three rules above were broken on purpose; each is caught | |
+| Architectural tests | `Sm` 27/27 (includes the `mtvec` and `mstatus` walk tests) | `make act4` |
 
 ## Known limitations
 
-- **ASSUMPTION-3 is not implemented.** It says a MODE ≥ 2 write keeps the *previous* MODE. This module has no previous-value input, so it forces Direct instead.
-- **MPP never accepts S, even with `S_MODE_PRESENT = 1`.** It also accepts U on S1-Nano, which has no U-mode (ASSUMPTION-1).
-- **The rules are keyed on hard-coded addresses**, not on generated constants.
-
-## Open questions
-
-- Add a previous-value input (`storage` of the CSR) and config parameters, so the rules can follow ASSUMPTION-1 and -3.
+- `mtvec.BASE` has no alignment beyond 4 bytes in either mode. If a future build wants a coarser
+  vectored alignment, it is a rule to add here and a line to change in `verif/ACT4/config/`.
+- With U-mode, `mstatus.TW` is not implemented, so it is not legalised either.

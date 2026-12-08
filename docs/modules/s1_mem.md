@@ -2,12 +2,13 @@
 
 | | |
 |---|---|
-| **Status** | WIP — unit- and integration-verified |
-| **Authorship** | Eman Nasar (fatehulnasareman@gmail.com, GitHub EmanNasar001) — see the file header |
+| **Status** | COMPLETE — unit-verified and ACT4-verified in the pipeline |
+| **Owner** | Eman Nasar (@EmanNasar001) |
+| **Backup** | _(assign)_ |
 | **Project** | R-02 (load/store unit, store buffer, PMP and atomics) |
 | **Spec** | SPEC §7.4, §11, §14, §8.2; INTERFACES.md §1.5, §2, §9 (P1–P3); RISC-V A |
 | **Source** | `rtl/core/s1_mem.sv` |
-| **Testbench** | `verif/unit/tb_s1_mem.sv` (4,546,961 checks), plus the integration testbench that lands with `s1_core` |
+| **Testbench** | `verif/unit/tb_s1_mem.sv` (4,521,986 checks) |
 
 ## Purpose
 
@@ -75,12 +76,27 @@ completing this cycle still counts, because it can still trap. No tag is involve
 empty, and only then shown to WB. Everything older has already committed, so the buffer holds only
 entries that are draining, and nothing younger can allocate while the fence occupies MEM/WB, so the
 wait always ends. Holding it here rather than in WB is why MEM/WB needs no ready: the store buffer
-is MEM's, so MEM is where "drained" is known. `s1_wb`'s `fence_wait` can never be true and can be
-deleted.
+is MEM's, so MEM is where "drained" is known.
+
+**Flush and `wb_valid_o`.** `wb_valid_o` is deliberately **not** gated by `flush_i`: WB uses it to
+decide the flush, so gating it would be a combinational loop. The consequence is the caller's to
+handle. `s1_core` registers the flush into this module, so for one cycle MEM can still present an
+instruction that the flush has already killed; `s1_core` hides that cycle from WB. See
+[`s1_core`](s1_core.md), "The flush into MEM is one cycle late".
 
 **LR/SC.** LR records `{address, size}` when it completes. SC checks that reservation in MEM:
-without an exact match it fails (`result = 1`) without touching memory and without faulting. Every
-SC clears the reservation, and so does `flush_i`.
+without an exact match it fails (`result = 1`) without touching memory. Every SC clears the
+reservation, and so does `flush_i`.
+
+**An SC is checked before its reservation is.** The address must be legal — mapped, aligned,
+permitted — whether or not the SC holds a reservation. Only an SC that passes those checks and has no
+reservation fails quietly. An SC to a bad address with no reservation faults.
+
+**Atomics must be naturally aligned everywhere.** An ordinary load or store may be misaligned where
+the region allows it (`align_natural` clear), and is then split into two beats. An LR, SC or AMO may
+not, in any region: RISC-V A requires an exception for a misaligned atomic, and a split access would
+not be atomic. It is reported as an access fault, like every other alignment violation here
+(INTERFACES.md P3).
 
 **The I2 port.** One request at a time. Priority: the second beat of the read in MEM/WB, then a
 committed store-buffer head, then the read in MEM. Draining before new reads keeps a committed MMIO
@@ -103,20 +119,26 @@ physical order is age order, so it is two static passes, `[head, N)` then `[0, h
 | EX exception | passed through |
 | check failure on a load or LR | `EXC_LOAD_ACCESS_FAULT` |
 | check failure on a store, SC or AMO | `EXC_STORE_ACCESS_FAULT` |
+| misaligned LR | `EXC_LOAD_ACCESS_FAULT` |
+| misaligned SC or AMO | `EXC_STORE_ACCESS_FAULT` |
 | bus error on a read | load: load fault; AMO: store fault |
 | bus error draining a retired write | none; `store_err_o` pulse |
 
 All but the last are precise. A write's bus error arrives after retire and cannot be.
 
+A "check failure" is any of: the address is unmapped or the width is not allowed (`pma_fault_i`), it
+is misaligned where alignment is required, the region does not support the atomic, or PMP denies it.
+`mtval` is the access address. Nothing here raises an *address-misaligned* exception.
+
 ## Verification status
 
 | Layer | Status | Where |
 |---|---|---|
-| Lint | clean once the shared types are available | `make lint` |
-| Unit test | `tb_s1_mem` — 4,546,961 checks over 13,291 instructions, Verilator 5.020 | `make test-unit TB=s1_mem` |
+| Lint | clean | `make lint` |
+| Unit test | `tb_s1_mem` — 4,521,986 checks, Verilator 5.020 | `make test-unit TB=s1_mem` |
 | Mutation | 12 of 12 mutants of the new logic caught (fence hold, commit count, flush, head/tail pointers, forwarding order, P1) | `rtl/core/s1_mem.sv` |
-| Integration | every retirement compared against spike, over the whole pipeline | the integration testbench that lands with `s1_core` |
-| Co-simulation, arch tests | not yet | |
+| Architectural tests | covered through `s1_cpu`: `Zicclsm` 16/16 (misaligned), `Zaamo` 18/18, `Zalrsc` 4/4, and the load/store/atomic fault cases of `Exceptions` 7/7 — with and without random memory stalls | `make act4` |
+| Co-simulation | not run (R-05) | |
 
 **Unit test.** A cycle-accurate golden copy of this module would be a second implementation of the
 same design, and would agree with it about any shared mistake. The unit testbench checks it against
@@ -194,6 +216,11 @@ keeps every committed store and nothing else. Loads are not scoreboarded in that
 
 ## Proposal: trap misaligned accesses instead of splitting them
 
+> **Where this stands.** The release ships the splitting described above, and says so to the
+> architectural tests: `verif/ACT4/config/` declares `Zicclsm` and `MISALIGNED_LDST: true`, and all 16
+> `Zicclsm` tests pass. Adopting this proposal later means changing that declaration in the same
+> change — the tests for misaligned access then expect a trap instead.
+
 **For a ruling.** Today an access in a region without `align_natural` may straddle two I2 beats, and
 the hardware splits it. Everything below exists only for that, because `WIN_W = 2*XLEN`:
 
@@ -214,14 +241,6 @@ tell the two apart and emulate). `pma_t.align_natural` then only needs to mean "
 *access fault* here" for MMIO, or can go. The cost is software: misaligned accesses become slow
 (trap + emulate), which matters only for code that does them on purpose. Not implemented until
 ruled on.
-
-## Changes this asks of other PRs
-
-- **#37 (`s1_core`):** drop `oldest_tag` and the `sb_commit_q` / `sb_commit_tag_q` delay; wire
-  `s1_wb.sb_commit_o` straight to `sb_commit_i`. `sb_commit_tag_o` is no longer used.
-- **#21 (`s1_wb`):** `fence_wait` can never be true now; delete it (and `sb_empty_i`).
-- **#14 (`s1_pkg`):** MEM no longer reads `tag`. If nothing else does, `tag` / `TAG_W` can leave
-  `ex_mem_t` and `mem_wb_t`. MEM still copies the field through while it exists.
 
 ## Open questions
 

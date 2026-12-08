@@ -2,7 +2,9 @@
 
 | | |
 |---|---|
-| **Status** | IMPLEMENTED — T-05 |
+| **Status** | COMPLETE — unit-verified, and ACT4-verified in the test harness |
+| **Owner** | Muhammad Abdullah Khan (@AbdullahKh29) |
+| **Backup** | _(assign)_ |
 | **Project** | T-05 (WP9) |
 | **Spec** | SPEC §24, INTERFACES.md §6 (I7), ADR-0005 |
 | **Source** | `rtl/peripherals/meds_s1_clint.sv` |
@@ -95,6 +97,7 @@ The module is single-hart by platform decision. Address and data widths are fixe
 | Layer | Status | Where |
 |---|---|---|
 | Lint | PASS | `make lint` |
+| Architectural tests | `InterruptsSm` 8/8: the timer and software interrupt tests reach these registers at the standard addresses, through `meds_s1_mem_lite_bridge` | `make act4` |
 | Unit test | PASS — 28 checks | `verif/unit/tb_meds_s1_clint.sv` |
 | Repository checks | PASS | `make check` |
 | Configuration elaboration | PASS — all four configurations | `s1_ai`, `s1_base`, `s1_linux`, `s1_nano` |
