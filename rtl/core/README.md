@@ -22,7 +22,7 @@ Status tags follow CODING_STANDARD.md §5. This table is the fastest way to see 
 | `s1_rvc_expand.sv` | COMPLETE | T-01 | `tb_s1_rvc_expand` (131177 checks, exhaustive) | [page](../../docs/modules/s1_rvc_expand.md) |
 | `s1_alu.sv` | **COMPLETE — REFERENCE** | T-02 | `tb_s1_alu` (4206 checks) | [page](../../docs/modules/s1_alu.md) |
 | `s1_fetch.sv` | WIP — unit-verified, fetch interface not yet ratified | T-01 | `tb_s1_fetch` (326434 checks) | [page](../../docs/modules/s1_fetch.md) |
-| `s1_decode.sv` | TODO | T-02 | | |
+| `s1_decode.sv` | COMPLETE | T-02 |`tb_s1_decode` (540 checks) | [page](../../docs/modules/s1_decode.md) |
 | `s1_regfile.sv` | COMPLETE | T-02 | `tb_s1_regfile` (10180 checks) | [page](../../docs/modules/s1_regfile.md) |
 | `s1_csr.sv` | TODO | T-03 | | |
 | `s1_completion_buffer.sv` | TODO | **R-01 (critical path)** | | |
