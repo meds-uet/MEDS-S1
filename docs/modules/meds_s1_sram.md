@@ -6,7 +6,7 @@
 | **Owner** | @MuhammadUsman0001 |
 | **Backup** | _(assign)_ |
 | **Project** | R-03 (caches, Zicbom and the SRAM wrapper) |
-| **Spec** | SPEC §17, `specs/INTERFACES.md` §8, ADR-0005 |
+| **Spec** | SPEC §17, `specs/INTERFACES.md` §8, [ADR-0003](../adr/0003-sram-wrapper-mandate.md) |
 | **Source** | `rtl/common/meds_s1_sram.sv` |
 | **Testbench** | `verif/unit/tb_meds_s1_sram.sv` — 30 checks |
 
