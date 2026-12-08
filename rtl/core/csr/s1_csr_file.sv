@@ -3,241 +3,329 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 // =============================================================================
-// s1_csr_file : address-decoded CSR storage, WPRI/WARL handling, external routing [WIP -- T-03]
+// s1_csr_file : address-decoded CSR storage                          [COMPLETE]
 //
-// The address decoder is generated, not hand-written (SPEC 10.2).
-// gen/s1_csr_gen.py merges core and extension YAMLs into s1_csr_pkg::CSR_TABLE.
-// Adding a CSR is a YAML edit + regenerate; this RTL remains untouched.
+// The address decoder is generated, not hand-written (SPEC 10.2):
+// gen/s1_csr_gen.py turns rtl/core/defines/core_csr.yaml into
+// s1_csr_pkg::CSR_TABLE, and this module is a generic machine over that table.
+// Adding a CSR is a YAML edit and a regenerate; this file does not change.
 //
-// * WPRI: A write changes only the write_mask bits; the others keep their value.
-// * WARL: Routed through s1_csr_legalize.sv when has_warl=1.
-// * WLRL: No dedicated handling; write_mask provides the only protection.
-// * Access: csr_illegal_o follows rtl/core/csr/csr_access_matrix.md.
+// Two ports, because the pipeline reads and writes a CSR in different stages:
 //
-// Reference: SPEC section 10.2, section 19 (external CSR port).
-// Interface contract: docs/modules/s1_csr_file.md. Testbench: verif/unit/tb_s1_csr_file.sv.
+//   query   from EX.  Side-effect free and answered in the same cycle: the
+//           value, and whether the access is legal.
+//   commit  from WB.  The only software write, never speculative.
+//
+// A CSR instruction is alone in the pipeline between the two (s1_id serialises
+// it), so the value EX read is still the value when WB writes.
+//
+//   WPRI  a write changes only the write_mask bits; the rest keep their value.
+//   WARL  CSRs flagged `warl` go through s1_csr_legalize.
+//   Access legality follows rtl/core/csr/csr_access_matrix.md.
+//
+// Three reads do not come from storage (see core_csr.yaml): mhartid and the
+// misa letters are parameters, and mip's machine bits are the interrupt lines.
+// mcycle and minstret are stored here and advanced here.
+//
+// Reference: SPEC section 10.2.  Contract: docs/modules/s1_csr_file.md.
+// Testbench: verif/unit/tb_s1_csr_file.sv.
 // =============================================================================
 
 module s1_csr_file
   import s1_pkg::*;
   import s1_csr_pkg::*;
 #(
-  parameter bit          U_MODE_PRESENT = 1'b1,
-  parameter bit          S_MODE_PRESENT = 1'b0,
-  parameter int unsigned PMP_REGIONS    = s1_pkg::PMP_N
+  parameter bit                U_MODE_PRESENT = 1'b0,
+  parameter bit                S_MODE_PRESENT = 1'b0,
+  parameter int unsigned       PMP_REGIONS    = 0,
+  parameter logic [XLEN-1:0]   HART_ID        = '0,
+  parameter logic [MISA_W-1:0] MISA_EXT       = MISA_I,
+  // Hardware write ports: trap entry updates four CSRs on one clock edge.
+  parameter int unsigned       N_HW           = 4
 ) (
-  input  logic             clk_i,
-  input  logic             rst_ni,
+  input  logic                        clk_i,
+  input  logic                        rst_ni,
 
-  input  logic [11:0]      csr_addr_i,
-  input  logic [XLEN-1:0]  csr_wdata_i,
-  input  logic             csr_we_i,
-  input  priv_lvl_e        priv_i,
+  // ---- Query, from EX ------------------------------------------------------
+  input  logic [11:0]                 csr_addr_i,
+  input  logic                        csr_we_i,       // the instruction will write
+  input  priv_lvl_e                   priv_i,
+  output logic [XLEN-1:0]             csr_rdata_o,
+  output logic                        csr_illegal_o,
 
-  // Hardware writes take priority over the retiring instruction's software
-  // write. Four slots let trap entry update its state in one clock edge.
-  input  logic             hw_we_i    [4],
-  input  logic [11:0]      hw_addr_i  [4],
-  input  logic [XLEN-1:0]  hw_wdata_i [4],
+  // ---- Commit, from WB -----------------------------------------------------
+  input  csr_upd_t                    commit_i,
 
-  output logic [XLEN-1:0]  csr_rdata_o,
-  output logic             csr_illegal_o,
+  // ---- Hardware writes (s1_trap_unit).  They beat a software write. -------
+  input  logic [N_HW-1:0]             hw_we_i,
+  input  logic [N_HW-1:0][11:0]       hw_addr_i,
+  input  logic [N_HW-1:0][XLEN-1:0]   hw_wdata_i,
 
-  // Direct state taps for the trap unit. These avoid serialising a trap across
-  // the software CSR read port, which has registered one-address latency.
-  output logic [XLEN-1:0]  trap_mstatus_o,
-  output logic [XLEN-1:0]  trap_medeleg_o,
-  output logic [XLEN-1:0]  trap_mideleg_o,
-  output logic [XLEN-1:0]  trap_mepc_o,
-  output logic [XLEN-1:0]  trap_mtvec_o,
-  output logic [XLEN-1:0]  trap_sepc_o,
-  output logic [XLEN-1:0]  trap_stvec_o,
-  output logic [XLEN-1:0]  trap_dcsr_o,
-  output logic [XLEN-1:0]  trap_dpc_o,
+  // ---- Machine interrupt lines, level-sensitive (INTERFACES.md I7) --------
+  input  logic                        irq_m_ext_i,
+  input  logic                        irq_m_timer_i,
+  input  logic                        irq_m_soft_i,
 
-  // External CSR port: routed to the coprocessor owning this address.
-  output logic [11:0]      ext_csr_addr_o,
-  output logic [XLEN-1:0]  ext_csr_wdata_o,
-  output logic             ext_csr_we_o,
-  input  logic [XLEN-1:0]  ext_csr_rdata_i
+  // ---- One instruction retired this cycle ----------------------------------
+  input  logic                        instret_i,
+
+  // ---- Current values, for the trap unit and the interrupt picker ---------
+  output logic [XLEN-1:0]             mstatus_o,
+  output logic [XLEN-1:0]             mie_o,
+  output logic [XLEN-1:0]             mip_o,
+  output logic [XLEN-1:0]             medeleg_o,
+  output logic [XLEN-1:0]             mideleg_o,
+  output logic [XLEN-1:0]             mepc_o,
+  output logic [XLEN-1:0]             mtvec_o,
+  output logic [XLEN-1:0]             sepc_o,
+  output logic [XLEN-1:0]             stvec_o,
+
+  // ---- External CSR port: a coprocessor owns its own CSRs (SPEC 10.2) -----
+  output logic [11:0]                 ext_csr_addr_o,
+  output logic [XLEN-1:0]             ext_csr_wdata_o,
+  output logic                        ext_csr_we_o,
+  input  logic [XLEN-1:0]             ext_csr_rdata_i
 );
 
-  // ---------------------------------------------------------------------------
-  // Address match.
-  // Static, fully-unrolled comparator over CSR_TABLE (SPEC 10.2). Replaces 
-  // hand-written case chains. idx defaults to 0 on a miss; the read-mux 
-  // MUST check hit first to prevent silent aliasing to CSR_TABLE[0].
-  // ---------------------------------------------------------------------------
-  logic                        hit;
-  logic [$clog2(NUM_CSRS)-1:0] idx;
+  localparam int unsigned IDX_W = $clog2(NUM_CSRS);
 
-  always_comb begin
-    hit = 1'b0;
-    idx = '0;
+  // mip / mie bit positions of the machine interrupts (privileged spec).
+  localparam int unsigned IRQ_MSI = 3;
+  localparam int unsigned IRQ_MTI = 7;
+  localparam int unsigned IRQ_MEI = 11;
+
+  // mcountinhibit bit positions.
+  localparam int unsigned INHIBIT_CY = 0;
+  localparam int unsigned INHIBIT_IR = 2;
+
+  localparam int unsigned MSTATUS_MPP = 11;   // [12:11]
+
+  // ---------------------------------------------------------------------------
+  // Table lookups.  All of these fold to constants or small muxes: the table
+  // is a localparam.
+  // ---------------------------------------------------------------------------
+  function automatic logic [IDX_W-1:0] index_of(input logic [11:0] addr);
+    index_of = '0;
     for (int unsigned i = 0; i < NUM_CSRS; i++) begin
-      if (CSR_TABLE[i].addr == csr_addr_i) begin
-        hit = 1'b1;
-        idx = i[$clog2(NUM_CSRS)-1:0];
-      end
+      if (CSR_TABLE[i].addr == addr) index_of = IDX_W'(i);
     end
-  end
+  endfunction
 
-  logic is_ext;
-  assign is_ext = hit & (CSR_TABLE[idx].cls == CSR_CLASS_EXTERNAL);
+  function automatic logic has_entry(input logic [11:0] addr);
+    has_entry = 1'b0;
+    for (int unsigned i = 0; i < NUM_CSRS; i++) begin
+      if (CSR_TABLE[i].addr == addr) has_entry = 1'b1;
+    end
+  endfunction
 
-  // ---------------------------------------------------------------------------
-  // Access check (rtl/core/csr/csr_access_matrix.md).
-  // Debug Mode is not implemented, so a debug-only CSR is always illegal.
-  // ---------------------------------------------------------------------------
-  logic gated_off, legal;
+  // An alias (presence alias_of) reads and writes the CSR it is a view of.
+  function automatic logic [IDX_W-1:0] store_of(input logic [IDX_W-1:0] i);
+    store_of = (CSR_TABLE[i].presence == CSR_PRESENT_ALIAS) ? index_of(CSR_TABLE[i].view_addr)
+                                                            : i;
+  endfunction
 
-  assign gated_off = (CSR_TABLE[idx].gate_u   && !U_MODE_PRESENT)
-                  || (CSR_TABLE[idx].gate_s   && !S_MODE_PRESENT)
-                  || (CSR_TABLE[idx].gate_pmp && PMP_REGIONS == 0);
-
-  assign legal = hit && !gated_off
-              && (priv_i >= CSR_TABLE[idx].min_priv)
-              && !(csr_we_i && CSR_TABLE[idx].read_only)
-              && !CSR_TABLE[idx].debug_only;
-
-  assign csr_illegal_o = ~legal;
-
-  // ---------------------------------------------------------------------------
-  // External routing.
-  // Core forwards external CSR requests directly to the coprocessor.
-  // The core does not store external CSR state (SPEC 19).
-  // ---------------------------------------------------------------------------
-  assign ext_csr_addr_o  = csr_addr_i;
-  assign ext_csr_wdata_o = csr_wdata_i;
-  assign ext_csr_we_o    = is_ext & legal & csr_we_i;
-
-  // ---------------------------------------------------------------------------
-  // Per-config masks.
-  // S-mode adds writable bits; U-mode and S-mode add read-only constants
-  // (UXL/SXL). An alias shows only its view_mask bits of the CSR it views.
-  // ---------------------------------------------------------------------------
-  function automatic logic [XLEN-1:0] wmask_of(input logic [$clog2(NUM_CSRS)-1:0] i);
+  function automatic logic [XLEN-1:0] wmask_of(input logic [IDX_W-1:0] i);
     wmask_of = XLEN'(CSR_TABLE[i].write_mask
                     | (S_MODE_PRESENT ? CSR_TABLE[i].wmask_if_s : 64'h0));
   endfunction
 
-  function automatic logic [XLEN-1:0] ro_const_of(input logic [$clog2(NUM_CSRS)-1:0] i);
+  function automatic logic [XLEN-1:0] ro_const_of(input logic [IDX_W-1:0] i);
     ro_const_of = XLEN'(CSR_TABLE[i].ro_const
                        | (U_MODE_PRESENT ? CSR_TABLE[i].ro_const_if_u : 64'h0)
                        | (S_MODE_PRESENT ? CSR_TABLE[i].ro_const_if_s : 64'h0));
   endfunction
 
-  function automatic logic [XLEN-1:0] view_mask_of(input logic [$clog2(NUM_CSRS)-1:0] i);
+  function automatic logic [XLEN-1:0] view_mask_of(input logic [IDX_W-1:0] i);
     view_mask_of = (CSR_TABLE[i].presence == CSR_PRESENT_ALIAS) ? XLEN'(CSR_TABLE[i].view_mask)
                                                                 : '1;
   endfunction
 
-  // ---------------------------------------------------------------------------
-  // WPRI (structural) then WARL (semantic).
-  // Mask WPRI bits *before* WARL legalization so reserved bits are cleared
-  // before reaching logic that doesn't expect them.
-  // ---------------------------------------------------------------------------
-  logic [XLEN-1:0] wmask_cur;
-  logic [XLEN-1:0] wdata_masked, wdata_legal, wdata_final;
+  function automatic logic gated_off(input logic [IDX_W-1:0] i);
+    gated_off = (CSR_TABLE[i].gate_u   && !U_MODE_PRESENT)
+             || (CSR_TABLE[i].gate_s   && !S_MODE_PRESENT)
+             || (CSR_TABLE[i].gate_pmp && (PMP_REGIONS == 0));
+  endfunction
 
-  assign wmask_cur    = wmask_of(idx);
-  assign wdata_masked = csr_wdata_i & wmask_cur;
+  localparam logic [IDX_W-1:0] IDX_MSTATUS       = index_of(CSR_MSTATUS);
+  localparam logic [IDX_W-1:0] IDX_MISA          = index_of(CSR_MISA);
+  localparam logic [IDX_W-1:0] IDX_MHARTID       = index_of(CSR_MHARTID);
+  localparam logic [IDX_W-1:0] IDX_MIE           = index_of(CSR_MIE);
+  localparam logic [IDX_W-1:0] IDX_MIP           = index_of(CSR_MIP);
+  localparam logic [IDX_W-1:0] IDX_MEDELEG       = index_of(CSR_MEDELEG);
+  localparam logic [IDX_W-1:0] IDX_MIDELEG       = index_of(CSR_MIDELEG);
+  localparam logic [IDX_W-1:0] IDX_MEPC          = index_of(CSR_MEPC);
+  localparam logic [IDX_W-1:0] IDX_MTVEC         = index_of(CSR_MTVEC);
+  localparam logic [IDX_W-1:0] IDX_SEPC          = index_of(CSR_SEPC);
+  localparam logic [IDX_W-1:0] IDX_STVEC         = index_of(CSR_STVEC);
+  localparam logic [IDX_W-1:0] IDX_MCYCLE        = index_of(CSR_MCYCLE);
+  localparam logic [IDX_W-1:0] IDX_MINSTRET      = index_of(CSR_MINSTRET);
+  localparam logic [IDX_W-1:0] IDX_MCOUNTINHIBIT = index_of(CSR_MCOUNTINHIBIT);
 
-  s1_csr_legalize u_legalize (
-    .csr_addr_i    ( csr_addr_i ),
-    .wdata_i       ( wdata_masked ),
-    .legal_wdata_o ( wdata_legal )
+  // index_of answers 0 for an address the table does not decode, which would
+  // silently alias another CSR.  The ones this file names must be there.
+  if (!(has_entry(CSR_MSTATUS) && has_entry(CSR_MISA) && has_entry(CSR_MHARTID)
+        && has_entry(CSR_MIE) && has_entry(CSR_MIP) && has_entry(CSR_MEDELEG)
+        && has_entry(CSR_MIDELEG) && has_entry(CSR_MEPC) && has_entry(CSR_MTVEC)
+        && has_entry(CSR_SEPC) && has_entry(CSR_STVEC) && has_entry(CSR_MCYCLE)
+        && has_entry(CSR_MINSTRET) && has_entry(CSR_MCOUNTINHIBIT))) begin : g_missing_csr
+    $error("s1_csr_file: core_csr.yaml no longer decodes a CSR this module depends on");
+  end
+
+  // ---------------------------------------------------------------------------
+  // Storage.  CSRs are architectural registers, not a bulk memory: trap entry
+  // writes four of them on one edge and EX reads combinationally, neither of
+  // which a one-cycle SRAM can serve.  So these are flops, not meds_s1_sram.
+  // ---------------------------------------------------------------------------
+  logic [NUM_CSRS-1:0][XLEN-1:0] csr_q;
+
+  // Machine-level pending bits are the interrupt lines themselves; only the
+  // supervisor-level bits of mip are stored.
+  logic [XLEN-1:0] irq_lines, mip_full;
+
+  always_comb begin
+    irq_lines          = '0;
+    irq_lines[IRQ_MSI] = irq_m_soft_i;
+    irq_lines[IRQ_MTI] = irq_m_timer_i;
+    irq_lines[IRQ_MEI] = irq_m_ext_i;
+  end
+  assign mip_full = csr_q[IDX_MIP] | irq_lines;
+
+  // ---------------------------------------------------------------------------
+  // Query (EX)
+  // ---------------------------------------------------------------------------
+  logic             q_hit, q_legal, q_ext;
+  logic [IDX_W-1:0] q_idx, q_store;
+  logic [XLEN-1:0]  q_raw, q_val;
+
+  always_comb begin
+    q_hit = 1'b0;
+    q_idx = '0;
+    for (int unsigned i = 0; i < NUM_CSRS; i++) begin
+      if (CSR_TABLE[i].addr == csr_addr_i) begin
+        q_hit = 1'b1;
+        q_idx = IDX_W'(i);
+      end
+    end
+  end
+
+  assign q_store = store_of(q_idx);
+  assign q_ext   = q_hit && (CSR_TABLE[q_idx].cls == CSR_CLASS_EXTERNAL);
+
+  // Debug Mode is not implemented, so a debug-only CSR is always illegal.
+  assign q_legal = q_hit && !gated_off(q_idx)
+                && (priv_i >= CSR_TABLE[q_idx].min_priv)
+                && !(csr_we_i && CSR_TABLE[q_idx].read_only)
+                && !CSR_TABLE[q_idx].debug_only;
+
+  assign csr_illegal_o = !q_legal;
+
+  always_comb begin
+    q_raw = (q_store == IDX_MIP) ? mip_full : csr_q[q_store];
+    q_val = (q_raw | ro_const_of(q_store)) & view_mask_of(q_idx);
+    if (q_idx == IDX_MHARTID) q_val = HART_ID;
+    if (q_idx == IDX_MISA)    q_val = q_val | XLEN'(MISA_EXT);
+    if (q_ext)                q_val = ext_csr_rdata_i;
+  end
+
+  // A miss reads zero, never whatever entry 0 holds.
+  assign csr_rdata_o = q_legal ? q_val : '0;
+
+  // ---------------------------------------------------------------------------
+  // Commit (WB).  WPRI first, then WARL: reserved bits are cleared before they
+  // reach logic that does not expect them.
+  // ---------------------------------------------------------------------------
+  logic             c_hit, c_ext, c_wr;
+  logic [IDX_W-1:0] c_idx, c_store;
+  logic [XLEN-1:0]  c_wmask, c_masked, c_legal, c_final;
+
+  always_comb begin
+    c_hit = 1'b0;
+    c_idx = '0;
+    for (int unsigned i = 0; i < NUM_CSRS; i++) begin
+      if (CSR_TABLE[i].addr == commit_i.addr) begin
+        c_hit = 1'b1;
+        c_idx = IDX_W'(i);
+      end
+    end
+  end
+
+  assign c_store  = store_of(c_idx);
+  assign c_ext    = c_hit && (CSR_TABLE[c_idx].cls == CSR_CLASS_EXTERNAL);
+  assign c_wr     = commit_i.we && c_hit && !c_ext;
+  assign c_wmask  = wmask_of(c_idx);
+  assign c_masked = commit_i.wdata & c_wmask;
+
+  s1_csr_legalize #(
+    .U_MODE_PRESENT (U_MODE_PRESENT),
+    .S_MODE_PRESENT (S_MODE_PRESENT)
+  ) u_legalize (
+    .csr_addr_i    (commit_i.addr),
+    .wdata_i       (c_masked),
+    .old_i         (csr_q[c_store]),
+    .legal_wdata_o (c_legal)
   );
 
-  assign wdata_final = CSR_TABLE[idx].has_warl ? wdata_legal : wdata_masked;
+  assign c_final = CSR_TABLE[c_idx].has_warl ? c_legal : c_masked;
+
+  // The core does not store external CSR state: the request goes to the
+  // coprocessor that owns the address (SPEC 19).
+  assign ext_csr_addr_o  = commit_i.we ? commit_i.addr : csr_addr_i;
+  assign ext_csr_wdata_o = commit_i.wdata;
+  assign ext_csr_we_o    = commit_i.we && c_ext;
 
   // ---------------------------------------------------------------------------
-  // Storage.
-  // State storage for CORE and COUNTER classes only. External CSRs are
-  // stateless in the core. CSRs are architectural registers, not a bulk memory,
-  // so this deliberately uses flops rather than the platform SRAM wrapper.
-  // The read response remains registered to preserve the CSR-file contract.
+  // State update
   // ---------------------------------------------------------------------------
-  logic [XLEN-1:0] storage [NUM_CSRS];
-  logic [XLEN-1:0] storage_rdata;
 
-  function automatic logic [$clog2(NUM_CSRS)-1:0] index_of(input logic [11:0] addr);
-    index_of = '0;
-    for (int unsigned i = 0; i < NUM_CSRS; i++) begin
-      if (CSR_TABLE[i].addr == addr) index_of = i[$clog2(NUM_CSRS)-1:0];
+  // mstatus.MPP must name a mode the build has, from reset on.
+  function automatic logic [XLEN-1:0] reset_of(input logic [IDX_W-1:0] i);
+    reset_of = XLEN'(CSR_TABLE[i].reset_val);
+    if ((i == IDX_MSTATUS) && !U_MODE_PRESENT) begin
+      reset_of[MSTATUS_MPP +: 2] = PRIV_M;
     end
   endfunction
 
-  // An alias (presence alias_of) reads and writes the CSR it is a view of.
-  logic [$clog2(NUM_CSRS)-1:0] store_idx;
-
-  assign store_idx = (CSR_TABLE[idx].presence == CSR_PRESENT_ALIAS)
-                   ? index_of(CSR_TABLE[idx].view_addr) : idx;
-
   always_ff @(posedge clk_i or negedge rst_ni) begin
     if (!rst_ni) begin
-      storage_rdata <= '0;
       for (int unsigned i = 0; i < NUM_CSRS; i++) begin
-        storage[i] <= XLEN'(CSR_TABLE[i].reset_val);
+        csr_q[i] <= reset_of(IDX_W'(i));
       end
     end else begin
-      storage_rdata <= storage[store_idx];
-
-      if (legal && !is_ext && csr_we_i) begin
-        storage[store_idx] <= (storage[store_idx] & ~wmask_cur) | wdata_final;
+      // Counters first, so that a software write to one of them wins: the
+      // instruction that writes minstret leaves the value it wrote.
+      // mcountinhibit is read before this edge's write to it, so the
+      // instruction that sets IR is still counted and the one that clears
+      // it is not.
+      if (!csr_q[IDX_MCOUNTINHIBIT][INHIBIT_CY]) begin
+        csr_q[IDX_MCYCLE] <= csr_q[IDX_MCYCLE] + XLEN'(1);
+      end
+      if (instret_i && !csr_q[IDX_MCOUNTINHIBIT][INHIBIT_IR]) begin
+        csr_q[IDX_MINSTRET] <= csr_q[IDX_MINSTRET] + XLEN'(1);
       end
 
-      // Hardware writes follow the software write so they win an address
-      // collision and all four trap-state CSRs update on this same edge.
-      for (int unsigned p = 0; p < 4; p++) begin
+      if (c_wr) begin
+        csr_q[c_store] <= (csr_q[c_store] & ~c_wmask) | c_final;
+      end
+
+      // Last, so that trap entry beats a software write to the same CSR.
+      for (int unsigned p = 0; p < N_HW; p++) begin
         for (int unsigned i = 0; i < NUM_CSRS; i++) begin
-          if (hw_we_i[p] && hw_addr_i[p] == CSR_TABLE[i].addr) begin
-            storage[i] <= hw_wdata_i[p];
+          if (hw_we_i[p] && (hw_addr_i[p] == CSR_TABLE[i].addr)) begin
+            csr_q[i] <= hw_wdata_i[p];
           end
         end
       end
     end
   end
 
-  // Pipeline control signals to match the registered CSR read response.
-  logic        hit_q;
-  logic        is_ext_q;
-  logic [$clog2(NUM_CSRS)-1:0] idx_q;
-  logic [$clog2(NUM_CSRS)-1:0] store_idx_q;
-
-  always_ff @(posedge clk_i or negedge rst_ni) begin
-    if (!rst_ni) begin
-      hit_q       <= 1'b0;
-      is_ext_q    <= 1'b0;
-      idx_q       <= '0;
-      store_idx_q <= '0;
-    end else begin
-      hit_q       <= hit;
-      is_ext_q    <= is_ext;
-      idx_q       <= idx;
-      store_idx_q <= store_idx;
-    end
-  end
-
-  // ---------------------------------------------------------------------------
-  // Read mux.
-  // A miss MUST return '0, not storage[0]. Checking ~hit_q first prevents
-  // silent aliasing bugs if the ternary chain is ever reordered carelessly.
-  // Bits outside write_mask hold their reset or hardware-written value, so the
-  // read is not masked by it; read-only constants are ORed in.
-  // ---------------------------------------------------------------------------
-  assign csr_rdata_o   = ~hit_q  ? '0
-                        : is_ext_q ? ext_csr_rdata_i
-                        : (storage_rdata | ro_const_of(store_idx_q)) & view_mask_of(idx_q);
-
-  assign trap_mstatus_o = storage[index_of(CSR_MSTATUS)];
-  assign trap_medeleg_o = storage[index_of(CSR_MEDELEG)];
-  assign trap_mideleg_o = storage[index_of(CSR_MIDELEG)];
-  assign trap_mepc_o    = storage[index_of(CSR_MEPC)];
-  assign trap_mtvec_o   = storage[index_of(CSR_MTVEC)];
-  assign trap_sepc_o    = storage[index_of(CSR_SEPC)];
-  assign trap_stvec_o   = storage[index_of(CSR_STVEC)];
-  assign trap_dcsr_o    = storage[index_of(CSR_DCSR)];
-  assign trap_dpc_o     = storage[index_of(CSR_DPC)];
+  assign mstatus_o = csr_q[IDX_MSTATUS];
+  assign mie_o     = csr_q[IDX_MIE];
+  assign mip_o     = mip_full;
+  assign medeleg_o = csr_q[IDX_MEDELEG];
+  assign mideleg_o = csr_q[IDX_MIDELEG];
+  assign mepc_o    = csr_q[IDX_MEPC];
+  assign mtvec_o   = csr_q[IDX_MTVEC];
+  assign sepc_o    = csr_q[IDX_SEPC];
+  assign stvec_o   = csr_q[IDX_STVEC];
 
 endmodule : s1_csr_file

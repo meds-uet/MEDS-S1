@@ -3,12 +3,15 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 // =============================================================================
-// s1_irq_prio : pending, enabled interrupt selection                     [WIP]
+// s1_irq_prio : pending, enabled interrupt selection                [COMPLETE]
 //
 // Picks the interrupt to take this cycle from mip, mie, mideleg, mstatus.MIE,
 // mstatus.SIE and the current mode, following the privileged spec: an
 // interrupt destined for M beats any destined for S, and within a destination
 // the order is MEI > MSI > MTI > SEI > SSI > STI.  Purely combinational.
+//
+// The supervisor-level sources only exist with S_MODE_PRESENT, which no build
+// sets yet; that half is covered by the exhaustive unit testbench only.
 //
 // Reference: SPEC section 10.3.  Testbench: verif/unit/tb_s1_irq_prio.sv.
 // =============================================================================

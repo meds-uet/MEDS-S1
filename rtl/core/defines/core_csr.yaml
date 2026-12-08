@@ -21,6 +21,12 @@
 #   address of the first one.
 # - 'warl: true' flags the CSR for semantic routing through s1_csr_legalize.sv.
 # - 'write_mask' structurally enforces WPRI (Write-0, Preserve, Read-0).
+# - Three CSRs read a value this table cannot hold, because it depends on how
+#   the core was built or on a live input.  s1_csr_file.sv supplies them:
+#     mhartid  the HART_ID parameter
+#     misa     MXL from here, the extension letters from the MISA_EXT parameter
+#     mip      MEIP/MTIP/MSIP are the interrupt input lines
+#   mcycle and minstret are also advanced by s1_csr_file.sv.
 # =============================================================================
 
 csrs:
@@ -71,6 +77,17 @@ csrs:
     write_mask: 0x0
     desc: "Hart ID; the CSR file returns its HART_ID parameter, not this reset value"
 
+  - name: mconfigptr
+    addr: 0xF15
+    class: core
+    presence: ro_zero
+    min_priv: M
+    read_only: true
+    debug_only: false
+    reset: 0x0
+    write_mask: 0x0
+    desc: "Configuration pointer (Sm 1.12); 0 means no configuration structure"
+
   # ---------------------------------------------------------------------------
   # Machine trap setup
   # ---------------------------------------------------------------------------
@@ -82,7 +99,8 @@ csrs:
     read_only: false
     debug_only: false
     reset: 0x0
-    write_mask: 0x0000000000021888    # MPRV, MPP, MPIE, MIE.
+    write_mask: 0x0000000000021888    # MPRV, MPP, MPIE, MIE.  Without U-mode the legaliser holds
+                                      # MPRV at 0 and MPP at M, so only MPIE and MIE change.
     wmask_if_S: 0x0000000000000122    # SPP, SPIE, SIE.
     ro_const_if_U: 0x0000000200000000 # UXL = 2 (64-bit).
     ro_const_if_S: 0x0000000800000000 # SXL = 2 (64-bit).
@@ -99,9 +117,8 @@ csrs:
     debug_only: false
     reset: 0x0
     write_mask: 0x0                   # WARL with no writable field: writes are ignored, not illegal.
-    ro_const: 0x8000000000001104      # MXL = 2, I, M, C.
-    ro_const_if_U: 0x0000000000100000 # U.
-    desc: "ISA and extensions; A comes from the config ISA, S stays 0 in v1.0 (SPEC 10.1)"
+    ro_const: 0x8000000000000000      # MXL = 2.  The letters are s1_csr_file's MISA_EXT parameter.
+    desc: "ISA and extensions; read-only, the letters follow what the core was built with"
 
   - name: medeleg
     addr: 0x302
@@ -176,21 +193,25 @@ csrs:
   - name: mcountinhibit
     addr: 0x320
     class: counter
-    presence: deferred
+    presence: impl
     min_priv: M
     read_only: false
     debug_only: false
-    desc: "Counter inhibit; deferred with the performance counters"
+    reset: 0x0
+    write_mask: 0x0000000000000005    # CY and IR.  TM is read-only zero; no HPM counter counts yet.
+    desc: "Counter inhibit: CY stops mcycle, IR stops minstret"
 
   - name: mhpmevent
     addr: 0x323
-    index: [3, 15]
+    index: [3, 31]
     class: counter
-    presence: deferred
+    presence: ro_zero
     min_priv: M
     read_only: false
     debug_only: false
-    desc: "Performance event selector; deferred with the performance counters"
+    reset: 0x0
+    write_mask: 0x0
+    desc: "Performance event selector; read-only zero until the event counters exist (SPEC 12)"
 
   # ---------------------------------------------------------------------------
   # Machine trap handling
@@ -313,30 +334,38 @@ csrs:
   - name: mcycle
     addr: 0xB00
     class: counter
-    presence: deferred
+    presence: impl
     min_priv: M
     read_only: false
     debug_only: false
-    desc: "Cycle counter; deferred with the performance counters"
+    reset: 0x0
+    write_mask: 0xFFFFFFFFFFFFFFFF
+    hw_write: true
+    desc: "Cycle counter; counts every clock unless mcountinhibit.CY is set"
 
   - name: minstret
     addr: 0xB02
     class: counter
-    presence: deferred
+    presence: impl
     min_priv: M
     read_only: false
     debug_only: false
-    desc: "Instructions-retired counter; deferred with the performance counters"
+    reset: 0x0
+    write_mask: 0xFFFFFFFFFFFFFFFF
+    hw_write: true
+    desc: "Instructions-retired counter; counts each commit unless mcountinhibit.IR is set"
 
   - name: mhpmcounter
     addr: 0xB03
-    index: [3, 15]
+    index: [3, 31]
     class: counter
-    presence: deferred
+    presence: ro_zero
     min_priv: M
     read_only: false
     debug_only: false
-    desc: "Performance counter; deferred with the performance counters"
+    reset: 0x0
+    write_mask: 0x0
+    desc: "Performance counter; read-only zero until the event counters exist (SPEC 12)"
 
   # ---------------------------------------------------------------------------
   # Supervisor (S1-Linux only, SPEC 5.3)

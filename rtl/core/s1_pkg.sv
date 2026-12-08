@@ -45,6 +45,18 @@ package s1_pkg;
   } priv_lvl_e;
 
   // ---------------------------------------------------------------------------
+  // misa extension letters: bit n is the (n+1)-th letter of the alphabet
+  // (privileged spec, misa).  s1_cpu ORs together the ones the build has.
+  // ---------------------------------------------------------------------------
+  parameter int unsigned MISA_W = 26;
+  parameter logic [MISA_W-1:0] MISA_A = MISA_W'(1) << 0;    // atomics
+  parameter logic [MISA_W-1:0] MISA_C = MISA_W'(1) << 2;    // compressed
+  parameter logic [MISA_W-1:0] MISA_I = MISA_W'(1) << 8;    // base integer ISA
+  parameter logic [MISA_W-1:0] MISA_M = MISA_W'(1) << 12;   // multiply / divide
+  parameter logic [MISA_W-1:0] MISA_S = MISA_W'(1) << 18;   // supervisor mode
+  parameter logic [MISA_W-1:0] MISA_U = MISA_W'(1) << 20;   // user mode
+
+  // ---------------------------------------------------------------------------
   // RV64 major opcodes, inst[6:0].  Shared by the C expander, fetch and the decoder.
   // ---------------------------------------------------------------------------
   parameter logic [6:0] OPC_LOAD      = 7'b0000011;

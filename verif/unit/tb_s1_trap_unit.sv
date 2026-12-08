@@ -3,10 +3,12 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 // =============================================================================
-// tb_s1_trap_unit : unit testbench for s1_trap_unit                     [WIP]
+// tb_s1_trap_unit : unit testbench for s1_trap_unit
 //
 // The trap unit runs against s1_csr_file, so traps, xRETs and software CSR
-// writes all go through the storage the core will use.  A reference model
+// writes all go through the storage the core will use.  A software write is
+// driven the way the pipeline drives it: the CSR file is asked whether the
+// access is legal, and only a legal one is committed.  A reference model
 // keeps the architectural state (mode, mstatus fields, mepc, mcause, mtval,
 // mtvec) from the privileged-spec rules.  Every cycle the scoreboard checks the
 // redirect before the edge and the CSR state after it.  Directed cases cover
@@ -60,11 +62,13 @@ module tb_s1_trap_unit
   logic [11:0]      csr_addr;
   logic [XLEN-1:0]  csr_wdata;
 
-  logic             hw_we    [4];
-  logic [11:0]      hw_addr  [4];
-  logic [XLEN-1:0]  hw_wdata [4];
+  localparam int unsigned N_HW = 4;
+  logic [N_HW-1:0]           hw_we;
+  logic [N_HW-1:0][11:0]     hw_addr;
+  logic [N_HW-1:0][XLEN-1:0] hw_wdata;
   logic [XLEN-1:0]  tap_mstatus, tap_medeleg, tap_mideleg, tap_mepc, tap_mtvec;
-  logic [XLEN-1:0]  tap_sepc, tap_stvec, tap_dcsr, tap_dpc;
+  logic [XLEN-1:0]  tap_sepc, tap_stvec, tap_mie, tap_mip;
+  csr_upd_t         commit;
   logic             redirect_valid;
   logic [XLEN-1:0]  redirect_pc;
   priv_lvl_e        priv;
@@ -109,28 +113,38 @@ module tb_s1_trap_unit
     .clk_i           (clk),
     .rst_ni          (rst_n),
     .csr_addr_i      (csr_addr),
-    .csr_wdata_i     (csr_wdata),
     .csr_we_i        (csr_we),
     .priv_i          (priv),
+    .csr_rdata_o     (csr_rdata),
+    .csr_illegal_o   (csr_illegal),
+    .commit_i        (commit),
     .hw_we_i         (hw_we),
     .hw_addr_i       (hw_addr),
     .hw_wdata_i      (hw_wdata),
-    .csr_rdata_o     (csr_rdata),
-    .csr_illegal_o   (csr_illegal),
-    .trap_mstatus_o  (tap_mstatus),
-    .trap_medeleg_o  (tap_medeleg),
-    .trap_mideleg_o  (tap_mideleg),
-    .trap_mepc_o     (tap_mepc),
-    .trap_mtvec_o    (tap_mtvec),
-    .trap_sepc_o     (tap_sepc),
-    .trap_stvec_o    (tap_stvec),
-    .trap_dcsr_o     (tap_dcsr),
-    .trap_dpc_o      (tap_dpc),
+    .irq_m_ext_i     (1'b0),
+    .irq_m_timer_i   (1'b0),
+    .irq_m_soft_i    (1'b0),
+    .instret_i       (1'b0),
+    .mstatus_o       (tap_mstatus),
+    .mie_o           (tap_mie),
+    .mip_o           (tap_mip),
+    .medeleg_o       (tap_medeleg),
+    .mideleg_o       (tap_mideleg),
+    .mepc_o          (tap_mepc),
+    .mtvec_o         (tap_mtvec),
+    .sepc_o          (tap_sepc),
+    .stvec_o         (tap_stvec),
     .ext_csr_addr_o  (ext_addr),
     .ext_csr_wdata_o (ext_wdata),
     .ext_csr_we_o    (ext_we),
     .ext_csr_rdata_i ('0)
   );
+
+  // What the pipeline does between EX and WB, in one cycle: only an access
+  // the CSR file calls legal is committed.
+  assign commit.we    = csr_we && !csr_illegal;
+  assign commit.addr  = csr_addr;
+  assign commit.wdata = csr_wdata;
 
   // ---------------------------------------------------------------------------
   // Reference model: architectural state, one variable per field.
@@ -295,7 +309,7 @@ module tb_s1_trap_unit
   // mcause and mtval have no trap tap; read them from storage by address.
   function automatic logic [XLEN-1:0] stored(input logic [11:0] addr);
     for (int unsigned i = 0; i < NUM_CSRS; i++) begin
-      if (CSR_TABLE[i].addr == addr) return u_csr.storage[i];
+      if (CSR_TABLE[i].addr == addr) return u_csr.csr_q[i];
     end
     return '0;
   endfunction

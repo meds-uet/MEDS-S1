@@ -3,12 +3,16 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 // =============================================================================
-// s1_trap_unit : trap entry, xRET and privilege mode                    [WIP]
+// s1_trap_unit : trap entry, xRET and privilege mode               [COMPLETE]
 //
 // Every retiring trap writes xepc, xcause, xtval and mstatus, including a trap
 // taken inside a handler; there is no in-trap state.  mret is honoured in
 // M-mode and sret in S-mode; elsewhere the request changes no state (the
 // illegal-instruction trap belongs to the core, see the module doc).
+//
+// Verified for the machine-mode build (unit testbench, and ACT4 through
+// s1_cpu).  The U-mode paths are unit-tested only; the S-mode paths
+// (delegation, sret) are present and not yet exercised by any test.
 //
 // Reference: SPEC section 10.1, 10.3.  Testbench: verif/unit/tb_s1_trap_unit.sv.
 // =============================================================================
@@ -17,8 +21,10 @@ module s1_trap_unit
   import s1_pkg::*;
   import s1_csr_pkg::*;
 #(
-  parameter bit U_MODE_PRESENT = 1'b1,
-  parameter bit S_MODE_PRESENT = 1'b0
+  parameter bit U_MODE_PRESENT = 1'b0,
+  parameter bit S_MODE_PRESENT = 1'b0,
+  // derived -- do not override: the four CSRs trap entry writes on one edge
+  parameter int unsigned N_HW  = 4
 ) (
   input  logic            clk_i,
   input  logic            rst_ni,
@@ -41,10 +47,11 @@ module s1_trap_unit
   input  logic [XLEN-1:0] sepc_rdata_i,
   input  logic [XLEN-1:0] stvec_rdata_i,
 
-  // To s1_csr_file's hw_* port.
-  output logic            hw_we_o    [4],
-  output logic [11:0]     hw_addr_o  [4],
-  output logic [XLEN-1:0] hw_wdata_o [4],
+  // To s1_csr_file's hw_* port.  Packed, not unpacked arrays: Verilator 5.020
+  // miscompiles a write to one element of an unpacked-array port.
+  output logic [N_HW-1:0]           hw_we_o,
+  output logic [N_HW-1:0][11:0]     hw_addr_o,
+  output logic [N_HW-1:0][XLEN-1:0] hw_wdata_o,
 
   output logic            redirect_valid_o,
   output logic [XLEN-1:0] redirect_pc_o,
@@ -156,11 +163,9 @@ module s1_trap_unit
   // CSR writes and redirect.
   // ---------------------------------------------------------------------------
   always_comb begin
-    for (int unsigned p = 0; p < 4; p++) begin
-      hw_we_o[p]    = 1'b0;
-      hw_addr_o[p]  = '0;
-      hw_wdata_o[p] = '0;
-    end
+    hw_we_o    = '0;
+    hw_addr_o  = '0;
+    hw_wdata_o = '0;
     redirect_valid_o = 1'b0;
     redirect_pc_o    = '0;
 
