@@ -111,6 +111,11 @@ you have. The framework itself is fetched into
 `build/act4/riscv-arch-test`, and its Ruby gems into `build/act4/gems`; nothing is installed outside
 `build/`.
 
+**Disk and time.** Building takes two to four minutes and, while it runs, **about 4 GB** of free
+disk: the framework generates the tests of every RISC-V extension before it selects ours. That
+space is given back as soon as the ELFs are built; what stays in `build/act4` is about 1 GB. Two
+builds from the same commit and configuration produce the same programs.
+
 ## When a test fails
 
 ```bash

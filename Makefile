@@ -286,6 +286,11 @@ $(ACT4_STAMP): $(ACT4_SRC)/.fetched-$(ACT4_COMMIT) $(wildcard $(ACT4_CFGDIR)/*)
 	@cp $(ACT4_DIR)/work/$(ACT4_CONFIG)/test_list.md $(ACT4_ELFS)/
 	@touch $@
 	@echo "act4: $$(find $(ACT4_ELFS) -name '*.elf' | wc -l) test ELFs in $(ACT4_ELFS)"
+	@# The framework generates the tests of every extension before it selects
+	@# ours: about 4 GB.  Only the ELFs above are needed from here on, so give
+	@# the space back.  `clean -X` removes ignored (generated) files only.
+	@git -C $(ACT4_SRC) clean -qfdX tests
+	@rm -rf $(ACT4_DIR)/work
 
 act4-clean:
 	@rm -rf $(ACT4_DIR)
