@@ -31,6 +31,6 @@ an answer — SPEC §33.4 requires the baseline before the design.
 - [ ] 2. Allocation row in `extensions/REGISTRY.md`
 - [ ] 3. Golden-reference model in `model/`
 - [ ] 4. Toolchain path in `sw/`
-- [ ] 5. RISCOF tests in `tests/`
+- [ ] 5. ACT4-format tests in `tests/`
 - [ ] 6. CSR allocation, if any
 - [ ] 7. This README complete

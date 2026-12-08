@@ -64,7 +64,7 @@ duplicates.**
 ### 2.4 Verification
 
 - Directed unit testbenches per module
-- RISCOF / `riscv-arch-test` against Sail, green on every merge
+- ACT4 (`riscv-arch-test`) against Sail, green on every merge
 - Spike co-simulation over RVFI, every retired instruction
 - `riscv-formal` bounded model check on the core
 - Constrained-random + a functional coverage model of the implemented ISA
@@ -153,7 +153,7 @@ Writing new infrastructure IP requires written justification at design review. D
 | UART / SPI / GPIO / I²C / timer | OpenTitan or PULP peripherals | ☐ |
 | Coprocessor interface **spec** | OpenHW CV-X-IF (profiled as MXIF-1.0) | ☐ |
 | Golden reference models | Spike, Sail | ☐ |
-| Compliance framework | RISCOF, `riscv-arch-test` | ☐ |
+| Compliance framework | ACT4, `riscv-arch-test` | ☐ |
 | Formal | `riscv-formal` | ☐ |
 | Vector unit | MEDS-V (in-house) | n/a |
 | FPU, if ever | `fpnew` (ETH Zürich) | ☐ |
@@ -168,7 +168,7 @@ project. Everything else is undifferentiated and rewriting it is student-months 
 
 All must be true simultaneously on a tagged release:
 
-- ☐ RISCOF `riscv-arch-test` green for `RV64IMAC_Zicsr_Zifencei_Zicbom` against Sail
+- ☐ ACT4 `riscv-arch-test` green for `RV64IMAC_Zicsr_Zifencei_Zicbom` against Sail
 - ☐ Spike co-simulation green over the full benchmark suite plus the random regression
 - ☐ `riscv-formal` bounded check green on the core
 - ☐ Verible lint clean, zero waivers without a written justification
@@ -201,7 +201,7 @@ Decided in advance, so the decision is not made at 2 a.m. in week 30:
 6. `Zicboz` → `Zicbom` only
 7. Embench-IoT → CoreMark only
 
-**Never cut:** RISCOF, Spike co-simulation, the Debug Module, the generator, or the socket/MXIF
+**Never cut:** ACT4, Spike co-simulation, the Debug Module, the generator, or the socket/MXIF
 freeze. Those five *are* the platform. Everything above them is decoration.
 
 ---

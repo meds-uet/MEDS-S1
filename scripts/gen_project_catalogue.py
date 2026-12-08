@@ -458,20 +458,20 @@ dict(
    "This is mostly process and reporting work rather than design work, and it is the evidence "
    "that lets MEDS-S1 claim compatibility at all.",
  build=[
-   "A working RISCOF setup with Sail as the golden reference model",
+   "A working ACT4 setup with Sail as the golden reference model",
    "The full ACT suite running for RV64IMAC_Zicsr_Zifencei_Zicbom, config by config",
    "A triage log classifying every failure: core bug, harness problem, or out-of-scope feature",
    "A compatibility report in the form that goes into the release evidence bundle",
    "An issue raised, with a minimal reproducer, for every failure classified as a core bug",
  ],
  lit=[
-   "The RISCOF documentation and the ACT repository structure and naming rules",
-   "How a test signature is produced and compared, end to end",
+   "The ACT4 framework documentation and the ACT repository structure and naming rules",
+   "How a self-checking test is built from the Sail model and how it reports a failure, end to end",
    "Deliverable: a 2-page explainer on what architectural compatibility does and does "
    "not prove — this goes to the whole lab, because it is widely misunderstood",
  ],
  deliver=[
-   "The RISCOF configuration and plugins committed to the repo",
+   "The ACT4 configuration (verif/ACT4/config/) committed to the repo",
    "The triage log and the compatibility report",
    "Issues filed with reproducers; the explainer memo",
  ],
@@ -481,11 +481,11 @@ dict(
    "The report is in evidence-bundle form (spec §28.6)",
  ],
  miles=[("W1", "Reading and the explainer memo"),
-        ("W2", "RISCOF and Sail installed and running"),
+        ("W2", "ACT4 and Sail installed and running"),
         ("W3–4", "Full suite execution and triage"),
         ("W5", "Report and issue filing"),
         ("W6", "Automation so it reruns from one command")],
- refs="Spec §28.3, §28.6, FR-1, PROJECTS.md WP12; RISCOF and riscv-arch-test upstream",
+ refs="Spec §28.3, §28.6, FR-1, PROJECTS.md WP12; riscv-arch-test (ACT4) upstream; verif/ACT4/README.md",
 ),
 
 dict(
@@ -922,28 +922,28 @@ dict(
 ),
 
 dict(
- id="T-07", title="RISCOF, Architectural Tests and Co-simulation in CI",
+ id="T-07", title="ACT4 Architectural Tests and Co-simulation in CI",
  tier="Mentor", track="Verification", wp="WP12", team="2", weeks="8 weeks",
  priority="P0", prereq="Python, CI systems, patience with toolchains",
- objective="Own the gate. RISCOF against Sail on every merge, wired into CI so that a "
+ objective="Own the gate. ACT4 against Sail on every merge, wired into CI so that a "
    "second-year student learns within twenty minutes whether their change broke the ISA. This "
    "has to be green before the RTL exists — a verification harness built after the core is a "
    "harness that never gets built.",
  build=[
-   "RISCOF with Sail as the golden model, running green on an empty core in Phase 0",
+   "ACT4 with Sail as the golden model, running green on an empty core in Phase 0",
    "The full arch-test suite wired into per-PR CI within the 20-minute budget (NFR-3)",
    "Test selection per configuration, since the four configs implement different subsets",
    "Result reporting into the evidence-bundle format",
    "The nightly full-suite job, separate from the fast per-PR job",
  ],
  lit=[
-   "RISCOF documentation; the Sail RISC-V model and how to build it",
+   "ACT4 framework documentation; the Sail RISC-V model and how to build it",
    "Spec §28 (verification architecture), particularly layers 2 and 3, and §28.5 (CI policy)",
    "Deliverable: a 1-page plan for keeping the per-PR job under 20 minutes as the "
    "suite grows, agreed before you build",
  ],
  deliver=[
-   "verif/riscof/ with plugins, configuration and the CI job definitions",
+   "verif/ACT4/ with the configuration, the harness and the CI job definitions",
    "The evidence-bundle report generator",
    "Coordination with M-11, who triages the failures your harness finds",
  ],
@@ -953,7 +953,7 @@ dict(
    "Nothing can be merged with the gate red",
  ],
  miles=[("W1", "Reading and the CI budget plan"),
-        ("W2–3", "RISCOF and Sail running locally"),
+        ("W2–3", "ACT4 and Sail running locally"),
         ("W4–5", "CI integration and the runner"),
         ("W6", "Per-config test selection"),
         ("W7–8", "Reporting, nightly job, documentation")],

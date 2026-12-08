@@ -35,7 +35,7 @@ New here? Read [`docs/guidelines/ONBOARDING.md`](docs/guidelines/ONBOARDING.md) 
 | **M-08** | Embench-IoT Port and Automated Regression | WP19 | 6 weeks | P2 | `sw/apps/` `scripts/` |
 | **M-09** | libs1_perf — the Performance Measurement Library | WP14, WP19 | 6 weeks | P0 | `sw/bsp/` `sw/bsp/include/` |
 | **M-10** | Lint, Coding Standard and CI Documentation Gates | WP1, WP22 | 4 weeks | P0 | `scripts/` `.github/workflows/` `docs/guidelines/` |
-| **M-11** | RISC-V Architectural Compatibility Tests (ACT) — Triage and Reporting | WP12 | 6 weeks | P0 | `verif/riscof/` `.github/workflows/` |
+| **M-11** | RISC-V Architectural Compatibility Tests (ACT) — Triage and Reporting | WP12 | 6 weeks | P0 | `verif/ACT4/` `.github/workflows/` |
 | **M-12** | Xilinx IP Survey and Evaluation for KC705 Synthesis | WP16 | 6 weeks | P0 | `boards/kc705/` `docs/` |
 | **M-13** | Module Documentation and Interface-Contract Sweep | WP22 | 4 weeks | P1 | `docs/modules/` `rtl/` |
 | **M-14** | Literature Review — Open-Source RISC-V Core Microarchitectures | WP0 | 4 weeks | P0 | `docs/` `docs/adr/` |
@@ -53,7 +53,7 @@ New here? Read [`docs/guidelines/ONBOARDING.md`](docs/guidelines/ONBOARDING.md) 
 | **T-04** | AXI4 Fabric — Crossbar, Width Adaptation and Address Decode | WP8 | 10 weeks | P0 | `rtl/fabric/` `verif/unit/` `docs/modules/` |
 | **T-05** | CLINT and PLIC — the Interrupt Subsystem | WP9 | 8 weeks | P1 | `rtl/peripherals/` `verif/unit/` `sw/bsp/` |
 | **T-06** | Board Support Package — crt0, newlib, HAL and make run | WP14 | 10 weeks | P0 | `sw/bsp/` `sw/apps/` `boards/` |
-| **T-07** | RISCOF, Architectural Tests and Co-simulation in CI | WP12 | 8 weeks | P0 | `verif/riscof/` `verif/cosim/` `.github/workflows/` |
+| **T-07** | ACT4 Architectural Tests and Co-simulation in CI | WP12 | 8 weeks | P0 | `verif/ACT4/` `verif/cosim/` `.github/workflows/` |
 | **T-08** | KC705 Board Port — DDR3 Bring-Up and Timing Closure | WP16 | 12 weeks | P1 | `boards/kc705/` `rtl/generated/` |
 
 
@@ -90,7 +90,7 @@ The **WP** column above, the `wp<N>/` branch prefix and the project board's *Wor
 | **WP9** | Peripherals: CLINT, PLIC, UART, SPI, GPIO, timer | WP8 | 2 |
 | **WP10** | SoC generator: `soc.yaml` → RTL, ld, headers, DTS, docs | WP0, WP8 | 2 |
 | **WP11** | RVFI port + Spike co-simulation harness | WP0 | 1 |
-| **WP12** | RISCOF + arch-tests + Sail in CI | WP1 | 1 |
+| **WP12** | ACT4 architectural tests + Sail in CI | WP1 | 1 |
 | **WP13** | Unit TBs, coverage model, random generator | WP1 | 1+ |
 | **WP14** | BSP: crt0, newlib, HAL, `libs1_perf`, `make run` | WP9 | 2–3 |
 | **WP15** | Debug Module + DTM + OpenOCD + semihosting | WP4, WP5 | 3 |
@@ -132,11 +132,11 @@ Useful before you change something: these are the people whose work you may coll
 | `sw/bsp/` | `M-01` `M-02` `M-03` `M-04` `M-09` `R-06` `T-05` `T-06` |
 | `sw/bsp/include/` | `M-09` |
 | `sw/drivers/` | `R-07` |
+| `verif/ACT4/` | `M-11` `T-07` |
 | `verif/common/` | `M-16` |
 | `verif/conformance/` | `R-01` `R-07` |
 | `verif/cosim/` | `R-05` `T-07` |
 | `verif/formal/` | `R-01` |
-| `verif/riscof/` | `M-11` `T-07` |
 | `verif/unit/` | `M-01` `M-02` `M-03` `M-05` `M-06` `M-16` `R-02` `R-03` `T-01` `T-02` `T-03` `T-04` `T-05` |
 
 ---
