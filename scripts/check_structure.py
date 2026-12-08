@@ -37,10 +37,10 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 # Directories that must carry a README explaining what goes in them.
 README_DIRS = [
-    "rtl", "rtl/core", "rtl/cache", "rtl/fabric", "rtl/peripherals",
+    "rtl", "rtl/core", "rtl/core/csr", "rtl/cache", "rtl/fabric", "rtl/peripherals",
     "rtl/socket", "rtl/common", "rtl/generated",
-    "verif", "verif/unit", "verif/cosim", "verif/riscof", "verif/formal",
-    "verif/conformance",
+    "verif", "verif/unit", "verif/cosim", "verif/ACT4", "verif/formal",
+    "verif/conformance", "verif/common",
     "sw", "sw/bsp", "sw/apps", "sw/drivers",
     "gen", "configs", "boards", "extensions", "scripts",
     "docs", "docs/guidelines", "docs/modules", "docs/adr",
@@ -49,7 +49,7 @@ README_DIRS = [
 MODULE_PREFIXES = ("s1_", "meds_s1_", "meds_v_", "tb_")
 MAX_LINES = 800
 SIZE_WAIVER = {"scripts/gen_project_catalogue.py", "scripts/gen_diagrams.py"}
-MEMORY_ARRAY_EXCEPTIONS = {"rtl/core/csr/s1_csr_file.sv"}
+MEMORY_ARRAY_EXCEPTIONS: set[str] = set()
 
 REQUIRED_CONFIG_KEYS = {"name", "isa", "privilege", "backbone", "memory_map"}
 
@@ -115,6 +115,9 @@ class Checker:
                 continue
             depth = 0                                  # task/function nesting
             for line in text.splitlines():
+                # A trailing comment is not part of the declaration: without
+                # this, "input logic x_i,  // (see PMP)" reports a port 'PMP'.
+                line = line.split("//", 1)[0].rstrip()
                 if re.match(r"\s*(task|function)\b", line):
                     depth += 1
                 elif re.match(r"\s*end(task|function)\b", line):

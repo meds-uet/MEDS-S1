@@ -30,6 +30,7 @@ package s1_pkg;
   parameter int unsigned REG_ADDR_W = 5;
 
   parameter int unsigned SB_DEPTH  = 4;    // store buffer entries (SPEC 14)
+  parameter int unsigned MEM_ID_W  = 4;    // I2 MEM-REQ transaction id (INTERFACES.md 2)
 
   // Reset vector.  Overridable per config; the boot ROM lives here.
   parameter logic [XLEN-1:0] BOOT_ADDR = 64'h0000_0000_0000_1000;
@@ -325,11 +326,11 @@ package s1_pkg;
     logic [XLEN-1:0]      wdata;
     logic [2:0]           size;   // log2 bytes
     priv_lvl_e            mode;
-    logic [3:0]           id;
+    logic [MEM_ID_W-1:0]  id;
   } mem_req_t;
 
   typedef struct packed {
-    logic [3:0]           id;
+    logic [MEM_ID_W-1:0]  id;
     logic [XLEN-1:0]      rdata;
     logic                 err;
     logic [1:0]           errcode;

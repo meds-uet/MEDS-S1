@@ -353,8 +353,9 @@ module s1_fetch
   assign nxt_rs2_addr_o = load ? ins.instr[24:20] : fetch_rsp_q.instr[24:20];
 
   // id: one outstanding request.  errcode: encoding undefined in I2.
+  // Bit 0 of every pc is zero (IALIGN = 16), so nothing selects on it.
   logic unused_inputs;
   assign unused_inputs = ^{imem_rsp_i.id, imem_rsp_i.errcode,
-                           ex_redirect_pc_i[0], retire_redirect_pc_i[0]};
+                           ex_redirect_pc_i[0], retire_redirect_pc_i[0], next_pc[0]};
 
 endmodule

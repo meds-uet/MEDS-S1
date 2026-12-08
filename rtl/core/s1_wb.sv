@@ -212,10 +212,4 @@ module s1_wb
     rvfi_o.mem.wdata = wb_i.mem_wdata;
   end
 
-  // tag: s1_mem commits stores by count, in order, so no tag is passed on.
-  logic unused_inputs;
-  always_comb begin
-    unused_inputs = ^{wb_i.tag};
-  end
-
 endmodule

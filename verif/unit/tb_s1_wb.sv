@@ -329,7 +329,6 @@ module tb_s1_wb
     wb.instr     = $urandom;
     wb.csr_addr  = $urandom;
     wb.exccode   = $urandom;
-    wb.tag       = $urandom;
     wb.rs1_addr  = $urandom;
     wb.rs2_addr  = $urandom;
     wb.mem_rmask = $urandom;
