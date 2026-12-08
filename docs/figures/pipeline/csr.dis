@@ -1,0 +1,21 @@
+Disassembly of section .text:
+0000000080000000 <_start>:
+    80000000:	auipc	sp,0x1
+    80000004:	addi	sp,sp,288 # 80001120 <stack_top>
+    80000008:	auipc	a0,0x1
+    8000000c:	mv	a0,a0
+    80000010:	nop
+    80000014:	nop
+    80000018:	nop
+000000008000001c <demo_begin>:
+    8000001c:	li	t0,5
+    80000020:	li	t1,6
+    80000024:	csrrw	t2,mscratch,t0
+    80000028:	li	t3,7
+    8000002c:	li	t4,8
+0000000080000030 <demo_end>:
+    80000030:	li	t0,1
+    80000034:	auipc	t1,0x1
+    80000038:	addi	t1,t1,-52 # 80001000 <tohost>
+    8000003c:	sd	t0,0(t1)
+    80000040:	j	80000040 <demo_end+0x10>

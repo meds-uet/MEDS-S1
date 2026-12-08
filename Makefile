@@ -82,6 +82,7 @@ help:
 	@echo "  Documentation"
 	@echo "    docs           figures + specification PDF"
 	@echo "    figures        regenerate docs/figures/*.svg"
+	@echo "    pipeline-traces  re-run the pipeline demos on the RTL (then: make figures)"
 	@echo "    catalogue      rebuild the project catalogue PDF"
 	@echo "    projects       regenerate PROJECTS.md from the catalogue"
 	@echo
@@ -313,6 +314,15 @@ $(PDF): $(SPEC) $(SCRIPTS)/build_pdf.py $(wildcard $(FIGS)/*.svg)
 	@$(PY) $(SCRIPTS)/build_pdf.py
 
 html:
+	@$(PY) $(SCRIPTS)/gen_core_figures.py
+	@$(PY) $(SCRIPTS)/gen_pipeline_charts.py
+
+# Re-run the pipeline demo programs on the RTL (docs/figures/pipeline/*.S) and
+# record the traces the pipeline charts are drawn from.  Needed only after an
+# RTL change that alters pipeline timing; `make figures` then redraws.
+.PHONY: pipeline-traces
+pipeline-traces:
+	@$(PY) $(SCRIPTS)/gen_pipeline_traces.py
 	@$(PY) $(SCRIPTS)/build_pdf.py --gen --keep-html
 
 catalogue:

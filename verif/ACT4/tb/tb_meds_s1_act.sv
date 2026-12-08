@@ -35,6 +35,9 @@
 //   +stall             withhold ready and delay responses at random, to
 //                      exercise the pipeline's hazards
 //   +trace=<file>      write one line per retired instruction
+//   +pipe=<file>       write one line per clock: which instruction is in which
+//                      pipeline register (scripts/gen_pipeline_charts.py draws the
+//                      pipeline charts in docs/ from these)
 //
 // A test ends by storing to `tohost`: 1 is a pass, anything else a fail.
 // =============================================================================
@@ -85,11 +88,11 @@ module tb_meds_s1_act;
     forever #5 clk = ~clk;
   end
 
-  string           hex_file, trace_file;
+  string           hex_file, trace_file, pipe_file;
   logic [XLEN-1:0] tohost_addr;
   longint unsigned max_cycles;
   logic            stall_en;
-  int              trace_fd;
+  int              trace_fd, pipe_fd;
 
   logic [XLEN-1:0] ram [RAM_WORDS];
 
@@ -104,6 +107,8 @@ module tb_meds_s1_act;
     stall_en = $test$plusargs("stall") != 0;
     trace_fd = 0;
     if ($value$plusargs("trace=%s", trace_file)) trace_fd = $fopen(trace_file, "w");
+    pipe_fd = 0;
+    if ($value$plusargs("pipe=%s", pipe_file)) pipe_fd = $fopen(pipe_file, "w");
 
     for (int unsigned i = 0; i < RAM_WORDS; i++) ram[i] = '0;
     $readmemh(hex_file, ram);
@@ -417,6 +422,7 @@ module tb_meds_s1_act;
 
       if (halted_q) begin
         if (trace_fd != 0) $fclose(trace_fd);
+        if (pipe_fd != 0)  $fclose(pipe_fd);
         $display("");
         $display("tb_meds_s1_act: %0d cycles, %0d instructions retired", cycles_q, retired_q);
         if (passed_q) begin
@@ -432,6 +438,65 @@ module tb_meds_s1_act;
         $display("=== FAIL : no result after %0d cycles (last retired pc %016h) ===",
                  cycles_q, rvfi.pc_rdata);
         $fatal(1, "tb_meds_s1_act: timeout");
+      end
+    end
+  end
+
+  // ---------------------------------------------------------------------------
+  // Pipeline occupancy trace (+pipe).  Every instruction gets a serial number
+  // when it is loaded into IF/ID, and the number follows it from register to
+  // register, so a chart can tell two executions of the same pc apart and can
+  // show an instruction that was squashed.  This reads the pipeline's own
+  // handshakes; it drives nothing.
+  //
+  //   one line per clock:   <cycle> F|D|X|M|W fields, then event flags
+  //     F  the instruction being loaded into IF/ID this cycle (leaving fetch)
+  //     D  in the IF/ID register      X  in ID/EX
+  //     M  in EX/MEM                  W  in MEM/WB;  `c` = it commits this cycle
+  //     !redirect  EX redirects fetch       !flush  WB flushes the pipeline
+  //     !trap !irq !mret  what WB is doing  !dmem-rd !dmem-wr  a request accepted on dmem
+  // ---------------------------------------------------------------------------
+  int unsigned p_next_id, p_d_id, p_x_id, p_m_id, p_w_id;
+
+  always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+      p_next_id <= 1;
+      p_d_id    <= 0;
+      p_x_id    <= 0;
+      p_m_id    <= 0;
+      p_w_id    <= 0;
+    end else begin
+      if (u_cpu.u_core.u_fetch.load) begin
+        p_d_id    <= p_next_id;
+        p_next_id <= p_next_id + 1;
+      end
+      if (u_cpu.u_core.u_id.advance)  p_x_id <= p_d_id;
+      if (u_cpu.u_core.u_ex.fire)     p_m_id <= p_x_id;
+      if (u_cpu.u_core.u_mem.accept)  p_w_id <= p_m_id;
+
+      if (pipe_fd != 0) begin
+        $fwrite(pipe_fd, "%0d", cycles_q);
+        if (u_cpu.u_core.u_fetch.load)
+          $fwrite(pipe_fd, " F %0d %h", p_next_id, u_cpu.u_core.u_fetch.ins.pc);
+        if (u_cpu.u_core.fetch_rsp_valid)
+          $fwrite(pipe_fd, " D %0d %h", p_d_id, u_cpu.u_core.fetch_rsp.pc);
+        if (u_cpu.u_core.id_ex_valid)
+          $fwrite(pipe_fd, " X %0d %h", p_x_id, u_cpu.u_core.id_ex.op.pc);
+        if (u_cpu.u_core.ex_mem_valid)
+          $fwrite(pipe_fd, " M %0d %h", p_m_id, u_cpu.u_core.ex_mem.pc);
+        if (u_cpu.u_core.u_mem.mw_valid_q)
+          $fwrite(pipe_fd, " W %0d %h", p_w_id, u_cpu.u_core.mem_wb.pc);
+        if (rvfi.valid && !rvfi.trap)       $fwrite(pipe_fd, " c");
+        if (u_cpu.u_core.ex_redirect_valid) $fwrite(pipe_fd, " !redirect");
+        if (u_cpu.u_core.wb_flush)          $fwrite(pipe_fd, " !flush");
+        if (u_cpu.u_core.trap_req_o.valid && u_cpu.u_core.trap_req_o.is_irq)
+          $fwrite(pipe_fd, " !irq");
+        if (u_cpu.u_core.trap_req_o.valid && !u_cpu.u_core.trap_req_o.is_irq)
+          $fwrite(pipe_fd, " !trap");
+        if (u_cpu.u_core.mret_o)            $fwrite(pipe_fd, " !mret");
+        if (dmem_req_valid && dmem_req_ready && dmem_req.we)  $fwrite(pipe_fd, " !dmem-wr");
+        if (dmem_req_valid && dmem_req_ready && !dmem_req.we) $fwrite(pipe_fd, " !dmem-rd");
+        $fwrite(pipe_fd, "\n");
       end
     end
   end
