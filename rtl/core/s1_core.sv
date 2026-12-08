@@ -325,6 +325,15 @@ module s1_core
     else         mem_flush_q <= wb_flush;
   end
 
+  // Because MEM hears about a flush one cycle late, it can still take the
+  // instruction behind the one that flushed and show it as complete in the
+  // cycle mem_flush_q is high.  That instruction is on the wrong path and must
+  // not commit, so WB is not shown it.  (s1_mem deliberately does not gate its
+  // own wb_valid_o with flush_i; mem_flush_q is a register, so gating here
+  // closes no loop.)
+  logic wb_valid;
+  assign wb_valid = mem_wb_valid && !mem_flush_q;
+
   s1_mem u_mem (
     .clk_i            (clk_i),
     .rst_ni           (rst_ni),
@@ -371,7 +380,7 @@ module s1_core
   // WB -- the architectural commit point
   // ===========================================================================
   s1_wb u_wb (
-    .wb_valid_i           (mem_wb_valid),
+    .wb_valid_i           (wb_valid),
     .wb_i                 (mem_wb),
 
     .irq_valid_i          (irq_valid_i),
