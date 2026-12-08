@@ -78,7 +78,7 @@ meds-s1/
 ├── verif/
 │   ├── unit/                  ← per-module TBs
 │   ├── cosim/                 ← Spike comparison harness
-│   ├── riscof/                ← arch-test config
+│   ├── ACT4/                  ← architectural tests: config, harness
 │   ├── formal/                ← riscv-formal + SVA properties
 │   ├── conformance/           ← tb_mxif_conformance, tb_socket_conformance
 │   └── coverage/
@@ -180,7 +180,7 @@ Configure these on day one. They are the difference between a disciplined projec
 | Required approvals | 1 (2 for `rtl/core/`, `docs/specs/`, `.github/`) | interfaces need more eyes |
 | Dismiss stale approvals on push | ✅ | approval applies to reviewed code |
 | Require review from CODEOWNERS | ✅ | the ownership map has teeth |
-| Required status checks | `lint`, `elaborate`, `unit`, `archtest`, `cosim`, `bench` | the CI gate |
+| Required status checks | `merge gate` | the CI gate: one check that needs every job of `pr.yml` (§9.2) |
 | Require branches up to date | ✅ | prevents "green in isolation, broken on main" |
 | Require conversation resolution | ✅ | review comments cannot be ignored |
 | Require linear history | ✅ | squash-merge only |
@@ -364,83 +364,67 @@ Reviews are the main teaching mechanism, so:
 
 ### 9.1 Workflows
 
-| Workflow | Trigger | Runner | Budget | Jobs |
-|---|---|---|---|---|
-| `pr.yml` | PR, push | self-hosted | **< 20 min** (NFR-3) | lint, elaborate ×4, unit, archtest, cosim, bench |
-| `nightly.yml` | 02:00 daily | self-hosted | < 4 h | random regression, formal, synthesis, timing, area, coverage |
-| `release.yml` | tag `v*` | self-hosted | < 6 h | all configs, full arch-test, evidence bundle, artefacts |
-| `docs.yml` | PR touching `docs/` | GitHub-hosted | < 2 min | link check, module-README presence check |
-| `submodule-bump.yml` | weekly | self-hosted | < 30 min | test latest MEDS-V, open a PR if green |
+What runs today. Every runner is GitHub-hosted and pinned to `ubuntu-24.04`.
+
+| Workflow | Trigger | Budget | Jobs |
+|---|---|---|---|
+| `pr.yml` | PR, push to `main` | **< 20 min** (NFR-3) | `check`, `lint`, `unit`, `act4`, then `merge gate` |
+| `nightly.yml` | 02:00 PKT daily | — | `act4-latest`: the architectural tests from the newest upstream commit. The other jobs (random, formal, synthesis, coverage) are present and skipped until their projects land |
+| `pages.yml` | PR or push touching `docs/` | < 5 min | build the documentation site; on `main`, publish it to GitHub Pages |
+| `docs.yml` | PR or push touching `specs/` | < 5 min | rebuild the specification PDF and attach it |
+
+Planned, not written: `release.yml` (tag `v*`: all configs, evidence bundle) and
+`submodule-bump.yml` (weekly: test the latest MEDS-V).
 
 ### 9.2 `pr.yml` — the merge gate
 
-```yaml
-name: PR
-on: [pull_request, push]
+Five jobs. Each of the first four is a `make` target a contributor runs locally, with the same
+output:
 
-jobs:
-  lint:
-    runs-on: [self-hosted, meds-ci]
-    steps:
-      - uses: actions/checkout@v4
-        with: { submodules: recursive }
-      - run: make lint            # Verible: rules + format + CDC
+| Job | Runs | Catches |
+|---|---|---|
+| `check` | `make check` | a module without a documentation page, a stale generated file, a file in the wrong place |
+| `lint` | `make lint`, `make lint-style` | anything Verilator warns about (`-Wall`); a short list of naming rules (Verible) |
+| `unit` | `make test-unit` | a module that does not meet its own testbench |
+| `act4` | `make act4-run`, and again with `STALL=1` | the core disagreeing with the RISC-V specification |
+| **`merge gate`** | nothing; needs the four above | — |
 
-  elaborate:
-    runs-on: [self-hosted, meds-ci]
-    strategy:
-      matrix:
-        config: [s1_nano, s1_base, s1_ai, s1_linux]
-    steps:
-      - uses: actions/checkout@v4
-        with: { submodules: recursive }
-      - run: make elaborate CONFIG=${{ matrix.config }}
-      - run: make check-generated CONFIG=${{ matrix.config }}   # regenerate, diff must be empty
+**`merge gate` is the only required status check** (§4). It passes when the four jobs passed. A new
+job is added to its `needs:` list, and branch protection never has to be edited.
 
-  unit:
-    runs-on: [self-hosted, meds-ci]
-    steps:
-      - uses: actions/checkout@v4
-        with: { submodules: recursive }
-      - run: make test-unit
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: unit-logs, path: verif/unit/logs/ }
+Three decisions worth knowing:
 
-  archtest:
-    runs-on: [self-hosted, meds-ci]
-    steps:
-      - uses: actions/checkout@v4
-        with: { submodules: recursive }
-      - run: make riscof CONFIG=s1_base        # vs Sail
-      - uses: actions/upload-artifact@v4
-        with: { name: riscof-report, path: verif/riscof/report/ }
+- **The tool versions are pinned in the repository**, not on the runner: Verilator by the runner
+  image (`ubuntu-24.04`, asserted in the job), Verible, Sail, the RISC-V compiler and the test
+  suite by version *and* checksum (`ci/`, `verif/ACT4/act4.env`). A pull request cannot go red
+  because something changed upstream that day. The nightly `act4-latest` job is where upstream
+  changes show up first.
+- **The ACT4 test programs are cached**, keyed on the pinned test-suite commit and the core's
+  configuration. Building them takes minutes and needs four extra tools; a pull request that
+  changes only RTL restores them and needs none.
+- **There is no formatting check.** The Verible formatter does not reproduce the house style, and
+  a gate that rewrites a student's whole file teaches nothing. `make format` exists for anyone who
+  wants it on their own new file.
 
-  cosim:
-    runs-on: [self-hosted, meds-ci]
-    steps:
-      - uses: actions/checkout@v4
-        with: { submodules: recursive }
-      - run: make cosim CONFIG=s1_base         # every retired instr vs Spike over RVFI
+**Growth plan.** A job that is not ready is present in `pr.yml` and skipped, so enabling it is a
+one-line change:
 
-  bench:
-    runs-on: [self-hosted, meds-ci]
-    steps:
-      - uses: actions/checkout@v4
-        with: { submodules: recursive }
-      - run: make bench CONFIG=s1_base
-      - run: make bench-compare BASELINE=origin/main   # fails on >3% regression (NFR-10)
-      - uses: actions/upload-artifact@v4
-        with: { name: bench-results, path: bench/results.json }
-```
+| Job | Enable when | Will run |
+|---|---|---|
+| `cosim` | R-05 lands | every committed instruction against Spike over RVFI |
+| `bench` | M-07 / M-08 land | CoreMark, Embench; fail on a regression over 3 % (NFR-10) |
+| `elaborate` ×4 configs, `check-generated` | the generator lands (R-04) | every configuration builds; regenerating from `soc.yaml` gives no diff |
 
-**`make check-generated` is the quiet hero.** It regenerates everything from `soc.yaml` and fails if
-the checked-in output differs. That single job is what stops the memory map from being correct in the
-RTL and wrong in the device tree — the bug class that costs a week and teaches nothing.
+**`make check-generated` will be the quiet hero.** It regenerates everything from `soc.yaml` and
+fails if the checked-in output differs. That single job is what stops the memory map from being
+correct in the RTL and wrong in the device tree — the bug class that costs a week and teaches
+nothing. Today the same idea already guards the CSR package and the CSR reference page
+(`make check`).
 
 ### 9.3 Self-hosted runner
 
-Required for Vivado and for keeping the PR gate under 20 minutes.
+**Planned.** Nothing uses one yet: the gate above fits GitHub-hosted runners. It becomes necessary
+with Vivado (synthesis, timing) and is specified here so that it is bought once.
 
 | Item | Spec | Note |
 |---|---|---|
@@ -448,7 +432,7 @@ Required for Vivado and for keeping the PR gate under 20 minutes.
 | RAM | 64 GB | Vivado on a 45 k-LUT design |
 | Disk | 1 TB NVMe | build artefacts, toolchains, ccache |
 | OS | Ubuntu LTS | matches contributors' environments |
-| Software | Verilator, Spike, Sail, RISCOF, riscv-gcc, Vivado, OpenOCD | pinned versions in `platform.lock` |
+| Software | Verilator, Spike, Sail, riscv-gcc, Vivado, OpenOCD | pinned versions in `platform.lock` |
 | Licence | Vivado permitting **headless batch** | **verify in Phase 0, before purchase** |
 | Owner | infra owner, by name | |
 
@@ -466,7 +450,10 @@ That command is what makes "CI is red and I can't reproduce it" a non-problem.
 
 ### 9.4 Nightly
 
-Synthesis, timing, area, formal, random regression, and full coverage. Results are appended to a
+**Today:** the architectural tests from the newest upstream commit (`act4-latest`), so that a new
+test the core fails is seen before the pinned version is moved.
+
+**Planned:** synthesis, timing, area, formal, random regression, and full coverage. Results are appended to a
 tracked JSON history and plotted into `docs/trends/`. **f_max and CoreMark/MHz over time are plotted
 in the README.** A slow decline across a semester is the normal failure mode and is only visible if
 it is plotted.
@@ -481,7 +468,7 @@ Tag on `main`: `v<major>.<minor>.<patch>`. `release.yml` attaches the **evidence
 ```
 meds-s1-v1.0.0/
 ├── platform.lock
-├── riscof-report.html            per-test, per-config
+├── act4-report.md                per-test, per-config
 ├── cosim-summary.txt             instructions compared
 ├── formal-results.txt
 ├── coverage-report.html

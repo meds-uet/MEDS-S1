@@ -3,7 +3,17 @@
 #
 # Nightly regression.  Budget: under 4 hours.
 #
-# Everything here is a GROWTH SLOT.  Jobs turn on as their owning project lands;
+# One job runs today:
+#
+#   act4-latest   the ACT4 tests from the HEAD of the upstream repository,
+#                 not from the commit pinned in verif/ACT4/act4.env.  The PR
+#                 gate must be reproducible, so it runs a pinned suite; this
+#                 job is how we find out, the next morning, that upstream added
+#                 a test we fail or changed something our configuration needs.
+#                 When it goes red: move ACT4_COMMIT forward in a PR and fix
+#                 what the newer suite found.
+#
+# Everything else is a GROWTH SLOT.  Jobs turn on as their owning project lands;
 # each is present and skipped so enabling it is a one-line change.
 #
 # Synthesis needs the self-hosted runner and a Vivado licence permitting
@@ -14,7 +24,60 @@ on:
   schedule: [{cron: "0 21 * * *"}]      # 02:00 PKT
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
+  act4-latest:
+    name: ACT4 against upstream HEAD
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - name: find upstream HEAD
+        run: |
+          grep -E '^[A-Z0-9_]+=' verif/ACT4/act4.env >> "$GITHUB_ENV"
+          . verif/ACT4/act4.env
+          head=$(git ls-remote "$ACT4_REPO" HEAD | cut -f1)
+          echo "pinned: $ACT4_COMMIT"
+          echo "head:   $head"
+          echo "ACT4_HEAD=$head" >> "$GITHUB_ENV"
+      - name: install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y verilator ruby ruby-dev build-essential
+          sudo gem install bundler --no-document
+          pip install uv
+          mkdir -p "$HOME/sail" "$HOME/riscv"
+          curl -fsSL -o sail-riscv.tar.gz \
+            "https://github.com/riscv/sail-riscv/releases/download/${SAIL_VERSION}/sail-riscv-Linux-x86_64.tar.gz"
+          sha256sum -c ci/sail.sha256
+          tar -xzf sail-riscv.tar.gz -C "$HOME/sail" --strip-components=1
+          curl -fsSL -o riscv-gcc.tar.xz \
+            "https://github.com/riscv-collab/riscv-gnu-toolchain/releases/download/${RISCV_TOOLCHAIN_VERSION}/riscv64-elf-ubuntu-24.04-gcc.tar.xz"
+          sha256sum -c ci/riscv-gcc.sha256
+          tar -xJf riscv-gcc.tar.xz -C "$HOME/riscv" --strip-components=1
+          rm sail-riscv.tar.gz riscv-gcc.tar.xz
+          echo "$HOME/sail/bin"  >> "$GITHUB_PATH"
+          echo "$HOME/riscv/bin" >> "$GITHUB_PATH"
+      - name: build and run the tests from upstream HEAD
+        run: make act4 ACT4_COMMIT="$ACT4_HEAD"
+      - name: summary
+        if: always()
+        run: |
+          echo "Upstream HEAD: \`$ACT4_HEAD\` (the gate is pinned to \`$ACT4_COMMIT\`)" >> "$GITHUB_STEP_SUMMARY"
+          [ -f build/act4/report.md ] && cat build/act4/report.md >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: act4-latest-report
+          path: |
+            build/act4/report.md
+            build/act4/results.json
+            build/act4/run/**/*.log
+          if-no-files-found: ignore
+
   random:
     name: constrained-random regression
     if: false            # ENABLE IN T-07

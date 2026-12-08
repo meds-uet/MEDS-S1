@@ -671,7 +671,7 @@ def _():
         ("LAYER 4", "Constrained random + functional coverage",
          "random instruction generator · SV coverage model", "nightly", "verif"),
         ("LAYER 3", "Architectural compliance",
-         "RISCOF + riscv-arch-test vs Sail", "every merge", "verif"),
+         "ACT4 (riscv-arch-test) vs Sail", "every merge", "verif"),
         ("LAYER 2", "Trace co-simulation   ← the backbone",
          "every retired instruction vs Spike, over RVFI", "every merge", "accel"),
         ("LAYER 1", "Unit tests",

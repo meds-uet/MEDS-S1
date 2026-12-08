@@ -1,0 +1,43 @@
+# MEDS-S1 -- optional git pre-commit hooks.
+#
+# Nothing here is required: CI runs every check that matters.  The hooks only
+# catch the cheap things before you push.  To use them, once per clone:
+#
+#     pip install pre-commit && make hooks
+#
+# They are kept fast on purpose.  Lint, unit tests and ACT4 are not here --
+# a hook that takes minutes is a hook people switch off.
+
+exclude: '^(docs/figures/|docs/.*\.pdf$|PROJECTS\.md$|rtl/generated/)'
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v4.6.0
+    hooks:
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+      - id: check-merge-conflict
+      - id: check-yaml
+      - id: check-case-conflict
+      - id: detect-private-key
+      - id: check-added-large-files
+        args: [--maxkb=1024]
+
+  - repo: local
+    hooks:
+      # Structure, docs and generated-file checks: seconds.
+      - id: meds-check
+        name: repository conventions (make check)
+        entry: make check
+        language: system
+        pass_filenames: false
+        require_serial: true
+
+      # Style lint on rtl/.  Skips itself when Verible is not installed.
+      - id: meds-lint-style
+        name: style lint (make lint-style)
+        entry: make lint-style
+        language: system
+        pass_filenames: false
+        require_serial: true
+        files: '^rtl/.*\.sv$'

@@ -100,7 +100,7 @@ hand-assigned in two places.**
 | 2 | Allocation row in this file | `extensions/REGISTRY.md` |
 | 3 | Golden-reference model (Spike plugin or Sail patch) | `extensions/<name>/model/` |
 | 4 | Toolchain path — `.insn` macro + inline-asm header minimum | `extensions/<name>/sw/` |
-| 5 | RISCOF-format tests against the model from (3) | `extensions/<name>/tests/` |
+| 5 | ACT4-format tests against the model from (3) | `extensions/<name>/tests/` |
 | 6 | CSR allocation row, if any | `extensions/REGISTRY.md` §2 |
 | 7 | `README.md`: semantics, latency, exceptions, `fence` interaction | `extensions/<name>/` |
 

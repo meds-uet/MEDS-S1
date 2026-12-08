@@ -57,6 +57,6 @@ memory_map:
      pma: {cacheable: true,   idempotent: true,  order: rvwmo,  atomic: [lrsc, amo],  align: any}}
   # The same physical DRAM, mapped twice. Costs one address-decode bit and gives
   # every accelerator author a correct shared-buffer story before Zicbom is
-  # trusted (ADR-0004, SPEC 18.4). Keep it after Zicbom lands.
+  # trusted (SPEC 18.4). Keep it after Zicbom lands.
   - {name: dram_uncached, base: 0x100000000, size: 1G, type: memory, alias_of: dram,
      pma: {cacheable: false,  idempotent: true,  order: strong, atomic: [amo],        align: natural}}

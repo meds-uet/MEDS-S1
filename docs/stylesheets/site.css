@@ -1,0 +1,32 @@
+/* MEDS-S1 documentation site.  The accent is the one the figures use. */
+:root {
+  --md-primary-fg-color: #b03a2e;
+  --md-primary-fg-color--light: #c8584c;
+  --md-primary-fg-color--dark: #8c2c22;
+  --md-accent-fg-color: #3b5b8c;
+}
+
+/* Figures are generated on a white page; keep that in dark mode. */
+.md-typeset img[src$=".svg"] {
+  background: #ffffff;
+  border: 1px solid #e3e3e3;
+  border-radius: 4px;
+  padding: 4px;
+  max-width: 100%;
+}
+
+/* Wide reference tables scroll inside the page and never break the layout. */
+.md-typeset table:not([class]) {
+  font-size: 0.72rem;
+}
+
+/* The diagrams are wide.  Use the screen: the default column is 61rem. */
+.md-grid {
+  max-width: 82rem;
+}
+
+/* A figure is a link to itself: click to see it at full size. */
+.md-typeset a > img[src$=".svg"] {
+  cursor: zoom-in;
+  display: block;
+}

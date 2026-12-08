@@ -28,6 +28,16 @@ register file** — a combinational read decode and a strobed write decode. Nobo
 handshaking twice: the adapter is built once, by T-05, and every peripheral after it just uses it.
 Set `REG_DW = 32` unless your registers are genuinely 64-bit wide, as CLINT's are.
 
+## What is here today
+
+| File | Status | Is |
+|---|---|---|
+| `meds_s1_lite_regif.sv` | COMPLETE | the AXI4-Lite register adapter described above. [page](../../docs/modules/meds_s1_lite_regif.md) |
+| `meds_s1_clint.sv` | COMPLETE | timer and software interrupts, single hart. Used by the ACT4 harness. [page](../../docs/modules/meds_s1_clint.md) |
+| `meds_s1_plic.sv` | SKELETON | external interrupt controller: ports fixed, logic not written (T-05). [page](../../docs/modules/meds_s1_plic.md) |
+
+UART, SPI, GPIO and timers are not written.
+
 ## Catalogue projects that land here
 M-01 UART · M-02 SPI · M-03 GPIO/timer · T-05 CLINT and PLIC
 

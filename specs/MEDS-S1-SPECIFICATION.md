@@ -8,7 +8,8 @@ Maktab-e-Digital Systems (MEDS), UET Lahore · Apache-2.0
 | **Version** | 0.2 — DRAFT for stakeholder review |
 | **Date** | 2026-08-03 |
 | **Architect** | Umer Shahid |
-| **Status** | Pre-RTL. Freeze target: end of Phase 0 |
+| **Status** | The specification of the **target** platform. Freeze target: end of Phase 0 |
+| **Implemented so far** | the S1 core in machine mode. What exists, and where it differs from this document: [`docs/status.md`](../docs/status.md) |
 | **Companions** | `INTERFACES.md` (normative), `SCOPE_CONTRACT.md` (v1.0 boundary), `../ADDENDUM.md` (rationale), `../GITHUB_WORKFLOW.md` |
 
 ---
@@ -143,7 +144,7 @@ gate; this is the requirement list behind it.
 
 | ID | Requirement | Verified by |
 |---|---|---|
-| FR-1 | Implements RV64IMAC_Zicsr_Zifencei_Zicbom_Zicboz, M and U mode | RISCOF vs Sail |
+| FR-1 | Implements RV64IMAC_Zicsr_Zifencei_Zicbom_Zicboz, M and U mode | ACT4 (`riscv-arch-test`) vs Sail |
 | FR-2 | S-mode CSRs, delegation and privilege FSM present; behaviour stubbed in v1.0 | directed tests |
 | FR-3 | 16 PMP regions with standard granularity and locking | directed + arch-tests |
 | FR-4 | PMA checks enforced per region attribute set (§11) | directed tests |
@@ -1121,7 +1122,7 @@ reserved opcode.
 | 2 | Opcode-space allocation entry | `extensions/REGISTRY.md` |
 | 3 | Golden-reference model (Spike plugin or Sail patch) | `extensions/<name>/model/` |
 | 4 | Toolchain path (`.insn` macro + inline-asm header minimum) | `extensions/<name>/sw/` |
-| 5 | RISCOF-format tests against the model from (3) | `extensions/<name>/tests/` |
+| 5 | ACT4-format tests against the model from (3) | `extensions/<name>/tests/` |
 | 6 | CSR allocation entry, if any (prefer standard CSRs over custom) | `extensions/REGISTRY.md` |
 | 7 | `README.md`: semantics, latency, exceptions, `fence` interaction | `extensions/<name>/` |
 
@@ -1583,7 +1584,7 @@ UART is trusted. **It is the single feature that will make students believe the 
    │  nightly · catches hazards and the unimagined                      │
    ├────────────────────────────────────────────────────────────────────┤
    │  LAYER 3 — ARCHITECTURAL COMPLIANCE                                │
-   │  RISCOF + riscv-arch-test vs Sail · every merge · catches spec     │
+   │  ACT4 (riscv-arch-test) vs Sail · every merge · catches spec       │
    │  misreadings                                                       │
    ├────────────────────────────────────────────────────────────────────┤
    │  LAYER 2 — TRACE CO-SIMULATION   ◄── the backbone                  │
@@ -1653,7 +1654,7 @@ type crosses. Published per release.
 
 Every tagged release publishes, as a downloadable artefact:
 
-- RISCOF report (pass/fail per test, per config)
+- ACT4 report (pass/fail per test, per config)
 - Co-simulation instruction counts
 - `riscv-formal` results
 - Functional coverage report
@@ -1995,9 +1996,9 @@ Enforced by Verible in CI, not by review comments.
 | **PMA** | Physical Memory Attributes (§11) |
 | **PMP** | Physical Memory Protection (§11) |
 | **PTW** | Page Table Walker (§16) |
-| **RISCOF** | RISC-V Compatibility Framework — runs the architectural tests |
+| **ACT4** | The current RISC-V architectural certification tests (`riscv/riscv-arch-test`): self-checking programs whose expected results come from Sail. Replaces the older RISCOF flow |
 | **RVFI** | RISC-V Formal Interface — the trace port (§28.2) |
-| **Sail** | The formal RISC-V ISA model; golden reference for RISCOF |
+| **Sail** | The formal RISC-V ISA model; golden reference for ACT4 |
 | **Spike** | The reference RISC-V ISA simulator; golden reference for co-simulation |
 | **Tight coupling** | Accelerator invoked by an instruction over MXIF (§19) |
 | **Zicbom** | Cache Block Management Operations extension |
