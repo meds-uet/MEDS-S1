@@ -59,3 +59,7 @@ lint_off -rule SYNCASYNCNET -file "*verif/cosim/tb_*.sv"
 
 // Stimulus and checks deliberately widen narrow fields to XLEN to compare them.
 lint_off -rule WIDTHEXPAND -file "*verif/cosim/tb_*.sv"
+
+// verif/ACT4/tb/ -- the ACT4 harness.  It takes the whole RVFI record from the
+// core and prints only the fields that make a readable instruction trace.
+lint_off -rule UNUSEDSIGNAL -file "*verif/ACT4/tb/*" -match "*rvfi*"
