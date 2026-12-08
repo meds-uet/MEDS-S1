@@ -374,7 +374,7 @@ def _():
         "A load, LR, SC or AMO ahead has no result until it commits,",
         "so its user stalls here: the load-use penalty is 2 clocks.",
         "A CSR or SYSTEM instruction is issued only into an empty",
-        "pipeline with a drained store buffer: it goes down alone.",
+        "pipeline with a drained store buffer: nothing older is left.",
         "x0 never creates a dependence, and an instruction with a",
         "fetch exception reads nothing, so neither can stall.",
     ], 9.2, P["ink"])
@@ -659,9 +659,9 @@ def _():
     right(230, "priv_data_o", False, P["line"], "MPRV applied")
     right(350, "irq_valid_o, irq_code_o", False, RED, "to WB")
     note(c, 20, 466, [
-        "A CSR instruction reads in EX and writes in WB.  That is safe only because ID lets it "
-        "into the pipeline alone.  A trap's four writes (hw_*) and a software write never "
-        "arrive together:",
+        "A CSR instruction reads in EX and writes in WB.  That is safe only because ID holds it "
+        "until everything older has committed.  A trap's four writes (hw_*) and a software write "
+        "never arrive together:",
         "an instruction that traps does not commit its CSR write, and an interrupt is taken "
         "instead of a commit.",
     ], 9.3, P["ink"])

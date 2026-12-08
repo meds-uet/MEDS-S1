@@ -130,6 +130,18 @@ class Trace:
             raise LookupError(f"{self.name}: {pc:#x} #{nth} is never in {stage}")
         return min(cyc)
 
+    def clock(self, n: int) -> int:
+        """The number a chart prints above the column of simulation clock n."""
+        return n - self.t0 + 1
+
+    def clocks(self, stage: str, where: int | str, nth: int = 0) -> list[int]:
+        """Every chart column in which the nth execution of an instruction is in `stage`."""
+        pc = self.pc_of(where)
+        sids = [s for s in sorted(self.inst) if self.inst[s]["pc"] == pc
+                and min(self.inst[s]["cells"]) >= self.t0]
+        return sorted(self.clock(n) for n, st in self.inst[sids[nth]]["cells"].items()
+                      if st == stage)
+
     def flags(self, name: str) -> list[int]:
         """The clocks inside the window in which an event happened."""
         return [n for n in range(self.t0, self.t1 + 1) if name in self.cycles[n]["flags"]]
@@ -257,7 +269,9 @@ def draw_chart(t: Trace, title: str, notes: list[str], bus: bool = False) -> Can
 # name -> (figure, title, notes, bus strip?, claims)
 # A claim is (text, function of the Trace returning True when the text holds).
 # The notes may only say what a claim checks, or what the trace cannot show
-# and the RTL fixes by construction.
+# and the RTL fixes by construction.  A claim that starts with a file name in
+# brackets guards clock numbers that page quotes in its prose: if it fails,
+# correct the page as well.
 CHARTS = {
     "forward": (
         "core-21-chart-forward", "Forwarding: dependent instructions, back to back", [
@@ -305,6 +319,9 @@ CHARTS = {
              lambda t: t.when("X", "demo_begin+0x18") - t.when("X", "demo_begin+8") == 3),
             ("there is exactly one redirect, with the taken branch in EX",
              lambda t: t.flags("redirect") == [t.when("X", "demo_begin+8")]),
+            ("(docs/core/hazards.md) the redirect is on clock 5 and the target is fetched on 6",
+             lambda t: t.clock(t.flags("redirect")[0]) == 5
+             and t.clock(t.when("F", "demo_begin+0x18")) == 6),
         ]),
     "loop": (
         "core-25-chart-loop", "A loop: a predicted-taken branch costs one clock, the exit two", [
@@ -321,11 +338,11 @@ CHARTS = {
              lambda t: t.flags("redirect") == [t.when("X", "demo_begin+4", 1)]),
         ]),
     "csr": (
-        "core-26-chart-csr", "A CSR instruction goes down the pipeline alone", [
-            "csrrw waits in ID until every older instruction has committed, and the "
-            "instruction behind it stays in ID until it is in EX.",
+        "core-26-chart-csr", "A CSR instruction waits until nothing is ahead of it", [
+            "csrrw stays in ID until every older instruction has committed.  The instructions "
+            "behind it cannot pass, and follow as soon as it moves.",
             "That is what makes it safe to read the CSR in EX and write it in WB, two clocks "
-            "apart: nothing older can still change it.",
+            "apart: nothing older is left that could change it.",
         ], False, [
             ("the CSR instruction enters EX 2 clocks after the previous instruction commits",
              lambda t: t.when("X", "demo_begin+8") - t.when("W", "demo_begin+4") == 2),
@@ -344,6 +361,12 @@ CHARTS = {
              and t.when("D", "handler") - t.flags("trap")[0] == 3),
             ("execution resumes after the ecall, 2 clocks after mret",
              lambda t: t.when("F", "demo_begin+8", 1) - t.flags("mret")[0] == 2),
+            ("(docs/core/traps.md) ecall waits in ID on clocks 3 to 6 and traps on 9; the "
+             "handler is fetched on 11; mret commits on 24; execution resumes on 26",
+             lambda t: t.clocks("D", "demo_begin+4") == [3, 4, 5, 6]
+             and t.clock(t.flags("trap")[0]) == 9 and t.clock(t.when("F", "handler")) == 11
+             and t.clock(t.flags("mret")[0]) == 24
+             and t.clock(t.when("F", "demo_begin+8", 1)) == 26),
         ]),
     "interrupt": (
         "core-28-chart-interrupt", "An interrupt is taken in WB, in place of a commit", [
@@ -361,6 +384,12 @@ CHARTS = {
              lambda t: t.when("F", "handler") - t.flags("irq")[0] == 2),
             ("mret leaves ID only after the handler's store has gone out",
              lambda t: t.when("X", "handler+4") > t.flags("dmem-wr")[1]),
+            ("(docs/core/traps.md) the store commits on clock 5 and is written on 6; the "
+             "interrupt is taken on 9; mret is in ID on clocks 13 to 21; execution resumes on 26",
+             lambda t: t.clock(t.when("W", "demo_begin")) == 5
+             and t.clock(t.flags("dmem-wr")[0]) == 6 and t.clock(t.flags("irq")[0]) == 9
+             and t.clocks("D", "handler+4") == list(range(13, 22))
+             and t.clock(t.when("F", "demo_begin+0x10", 1)) == 26),
         ]),
 }
 

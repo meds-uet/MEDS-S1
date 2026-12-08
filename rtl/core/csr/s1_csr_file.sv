@@ -16,8 +16,10 @@
 //           value, and whether the access is legal.
 //   commit  from WB.  The only software write, never speculative.
 //
-// A CSR instruction is alone in the pipeline between the two (s1_id serialises
-// it), so the value EX read is still the value when WB writes.
+// s1_id serialises CSR instructions: one enters EX only when everything older
+// has committed.  So no instruction can write a CSR between the two, and the
+// value EX read is still the value when WB writes.  (Younger instructions do
+// follow right behind it; a younger CSR instruction waits in its turn.)
 //
 //   WPRI  a write changes only the write_mask bits; the rest keep their value.
 //   WARL  CSRs flagged `warl` go through s1_csr_legalize.

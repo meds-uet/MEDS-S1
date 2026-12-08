@@ -47,8 +47,9 @@ reversed.
 
 **Why two ports for one CSR access.** A CSR instruction reads in EX and writes in WB, two cycles
 apart. That is safe because `s1_id` *serialises* CSR instructions: one enters EX only when everything
-older has retired, and it is the only instruction between EX and WB. The value EX read is still the
-value when WB writes.
+older has retired, so no instruction can write a CSR between the two. The value EX read is still the
+value when WB writes. Younger instructions follow right behind it; a younger CSR instruction waits
+in ID in its turn.
 
 **No combinational loop.** `irq_valid` depends only on registers and the interrupt lines.
 `trap_vec` depends on `trap_req`, which WB derives from `irq_valid` and the instruction in MEM/WB.
@@ -89,6 +90,11 @@ connection between them:
 - **Machine mode only is verified.** `U_MODE_PRESENT = 1` is unit-tested in the CSR file and the trap
   unit but no architectural test runs with it, and `mstatus.TW`, `mcounteren` and `menvcfg` are not
   implemented for it. Treat U-mode as not supported until an ACT4 configuration with U passes.
+- **A CSR write does not flush the instructions behind it.** They are already in the pipeline when
+  it commits. In this build no CSR that software can write changes how an ordinary instruction
+  executes, so nothing is affected. With user mode that stops being true: a load right behind a
+  write to `mstatus.MPRV` would run with the old privilege. Whoever turns `U_MODE_PRESENT` on has to
+  flush after such a write.
 - **No external CSR port yet** (SPEC §10.2). The CSR file has the port; it is tied off here because no
   coprocessor is attached.
 - **`mhpmcounter3–31` read zero.** The event lines leave `s1_core` and stop at `s1_cpu` (SPEC §12).
