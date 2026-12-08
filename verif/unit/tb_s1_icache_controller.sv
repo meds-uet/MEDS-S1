@@ -71,8 +71,12 @@ module tb_s1_icache_controller();
         .mem_valid_i      (mem_valid_i)
     );
 
-    initial clk_i = 0;
-    always #5 clk_i = ~clk_i;
+    // One process drives the clock: a second `always` assigning it with `=`
+    // is what Verilator reports as BLKSEQ.
+    initial begin
+        clk_i = 1'b0;
+        forever #5 clk_i = ~clk_i;
+    end
 
     // -------------------------------------------------------------------------
     // Stimulus stubs — fixed values to model the surrounding environment

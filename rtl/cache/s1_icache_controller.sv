@@ -1,8 +1,9 @@
 // Copyright 2026 Maktab-e-Digital Systems Lahore.
+// Licensed under the Apache License, Version 2.0, see LICENSE file for details.
 // SPDX-License-Identifier: Apache-2.0
 //
 // =============================================================================
-// s1_icache_controller : I$ controller FSM                       [COMPLETE]
+// s1_icache_controller : I$ controller FSM                       [WIP -- R-03]
 //
 // Drives the passive datapath: IDLE → LOOKUP → (HIT | MISS → REFILL →
 // WAIT → LOOKUP). Talks to memory on a miss, hands the fetched
@@ -86,6 +87,10 @@ module s1_icache_controller #(
     assign aligned_addr = {req_addr_i[ADDR_WIDTH-1:OFFSET_BITS],
                            {OFFSET_BITS{1'b0}}};
 
+    // The offset within the line is the datapath's business, not the FSM's.
+    logic unused_offset;
+    assign unused_offset = ^{req_addr_i[OFFSET_BITS-1:0]};
+
     // -------------------------------------------------------------------------
     // FSM Next-State Logic
     // -------------------------------------------------------------------------
@@ -94,7 +99,7 @@ module s1_icache_controller #(
         unique case (state_q)
             ST_IDLE:   if (req_valid_i) state_d = ST_LOOKUP;
             ST_WAIT:   state_d = ST_LOOKUP;
-            ST_LOOKUP: state_d = (hit_i === 1'b1) ? ST_HIT : ST_MISS;
+            ST_LOOKUP: state_d = hit_i ? ST_HIT : ST_MISS;
             ST_HIT:    state_d = ST_IDLE;
             ST_MISS:   if (mem_valid_i) state_d = ST_REFILL;
             ST_REFILL: state_d = ST_WAIT;
@@ -126,8 +131,8 @@ module s1_icache_controller #(
     always_ff @(posedge clk_i or negedge rst_ni) begin
         if (!rst_ni) begin
             refill_way_q <= '0;
-        end else if (state_q == ST_LOOKUP && (hit_i !== 1'b1)) begin
-            refill_way_q <= (lru_way_i === 1'b1) ? 1'b1 : 1'b0;
+        end else if (state_q == ST_LOOKUP && !hit_i) begin
+            refill_way_q <= lru_way_i;
         end
     end
 

@@ -1,8 +1,9 @@
 // Copyright 2026 Maktab-e-Digital Systems Lahore.
+// Licensed under the Apache License, Version 2.0, see LICENSE file for details.
 // SPDX-License-Identifier: Apache-2.0
 //
 // =============================================================================
-// s1_icache_datapath : instruction-cache datapath (read-only)    [COMPLETE]
+// s1_icache_datapath : instruction-cache datapath (read-only)    [WIP -- R-03]
 //
 // N-way set-associative, blocking, read-only fetch datapath. All arrays
 // (tag, data, replacement state) go through meds_s1_sram per NFR-5.
@@ -93,15 +94,17 @@ module s1_icache_datapath #(
     // =========================================================================
     // Tag Arrays (one per way)
     // =========================================================================
-    logic [TAG_ENTRY_PADDED-1:0] tag_rdata_padded [ASSOCIATIVITY];
-    logic [TAG_ENTRY_PADDED-1:0] tag_wdata_padded [ASSOCIATIVITY];
-    logic [TAG_ENTRY_WIDTH-1:0]  tag_rdata        [ASSOCIATIVITY];
-    logic [TAG_ENTRY_WIDTH-1:0]  tag_wdata        [ASSOCIATIVITY];
-    logic                        tag_we           [ASSOCIATIVITY];
+    // One entry per way.  Packed: these are wire bundles, not memories -- the
+    // storage is the meds_s1_sram instances below.
+    logic [ASSOCIATIVITY-1:0][TAG_ENTRY_PADDED-1:0] tag_rdata_padded;
+    logic [ASSOCIATIVITY-1:0][TAG_ENTRY_PADDED-1:0] tag_wdata_padded;
+    logic [ASSOCIATIVITY-1:0][TAG_ENTRY_WIDTH-1:0]  tag_rdata;
+    logic [ASSOCIATIVITY-1:0][TAG_ENTRY_WIDTH-1:0]  tag_wdata;
+    logic [ASSOCIATIVITY-1:0]                       tag_we;
 
-    logic                        tag_valid        [ASSOCIATIVITY];
-    logic [TAG_BITS-1:0]         tag_field        [ASSOCIATIVITY];
-    logic [ASSOCIATIVITY-1:0]    tag_match;
+    logic [ASSOCIATIVITY-1:0]                       tag_valid;
+    logic [ASSOCIATIVITY-1:0][TAG_BITS-1:0]         tag_field;
+    logic [ASSOCIATIVITY-1:0]                       tag_match;
 
     for (genvar w = 0; w < ASSOCIATIVITY; w++) begin : g_tag_way
 
@@ -145,9 +148,9 @@ module s1_icache_datapath #(
     // =========================================================================
     // Data Arrays (one per way)
     // =========================================================================
-    logic [LINE_SIZE_BITS-1:0] data_rdata [ASSOCIATIVITY];
-    logic [LINE_SIZE_BITS-1:0] data_wdata [ASSOCIATIVITY];
-    logic                      data_we    [ASSOCIATIVITY];
+    logic [ASSOCIATIVITY-1:0][LINE_SIZE_BITS-1:0] data_rdata;
+    logic [ASSOCIATIVITY-1:0][LINE_SIZE_BITS-1:0] data_wdata;
+    logic [ASSOCIATIVITY-1:0]                     data_we;
 
     for (genvar w = 0; w < ASSOCIATIVITY; w++) begin : g_data_way
 
@@ -188,6 +191,10 @@ module s1_icache_datapath #(
     assign word_sel   = dp_offset[OFFSET_BITS-1:2];
     assign rsp_data_o = data_selected[word_sel*32 +: 32];
 
+    // A fetch returns a whole 32-bit word; the byte offset inside it is unused.
+    logic unused_byte_offset;
+    assign unused_byte_offset = ^{dp_offset[1:0]};
+
     // =========================================================================
     // LRU State (per set, stored through meds_s1_sram like every other array)
     // =========================================================================
@@ -201,10 +208,7 @@ module s1_icache_datapath #(
         logic [LRU_ENTRY_PADDED-1:0] lru_rdata_padded, lru_wdata_padded;
         logic                        lru_we;
 
-        // x-safe: treat hit_o=x as "not a definite hit" so the LRU array
-        // takes its read path (stable stored value) instead of forwarding
-        // an x-poisoned write value during continuous or indeterminate hits.
-        assign lru_we           = (hit_o === 1'b1) | refill_we_i;
+        assign lru_we           = hit_o | refill_we_i;
 
         // Update rule: on hit, the other way becomes the victim; on refill,
         // the other way (still) becomes the victim because the just-refilled
@@ -231,6 +235,10 @@ module s1_icache_datapath #(
         // contents, so the read path does not update during a write cycle.
         // Forward the write value when writing to keep lru_way_o current.
         assign lru_way_o = lru_we ? lru_wdata_padded[0] : lru_rdata_padded[0];
+
+        // The LRU bit is padded to a byte for the SRAM's byte-enable port.
+        logic unused_lru_pad;
+        assign unused_lru_pad = ^{lru_rdata_padded[LRU_ENTRY_PADDED-1:1]};
 
     end else begin : g_lru_unsupported
 
