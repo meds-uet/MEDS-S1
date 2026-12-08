@@ -21,9 +21,9 @@ module tb_s1_lsu_controller
   logic lsu_ready_o;
   logic [W-1:0] lsu_addr_i;
   logic [W-1:0] lsu_wdata_i;
-  logic [2:0] lsu_size_i;
+  ls_size_e lsu_size_i;
   logic lsu_write_i;
-  logic lsu_unsigned_i;
+  logic lsu_signed_i;
   priv_lvl_e lsu_mode_i;
   logic [3:0] lsu_id_i;
 
@@ -61,7 +61,7 @@ module tb_s1_lsu_controller
     .lsu_wdata_i           (lsu_wdata_i),
     .lsu_size_i            (lsu_size_i),
     .lsu_write_i           (lsu_write_i),
-    .lsu_unsigned_i        (lsu_unsigned_i),
+    .lsu_signed_i          (lsu_signed_i),
     .lsu_mode_i            (lsu_mode_i),
     .lsu_id_i              (lsu_id_i),
     .check_valid_o         (check_valid_o),
@@ -109,9 +109,9 @@ module tb_s1_lsu_controller
     lsu_valid_i = 1'b0;
     lsu_addr_i = '0;
     lsu_wdata_i = '0;
-    lsu_size_i = '0;
+    lsu_size_i = LS_BYTE;
     lsu_write_i = 1'b0;
-    lsu_unsigned_i = 1'b0;
+    lsu_signed_i = 1'b0;
     lsu_mode_i = PRIV_M;
     lsu_id_i = '0;
     pma_allow_i = 1'b1;
@@ -134,9 +134,11 @@ module tb_s1_lsu_controller
     @(negedge clk_i);
     lsu_addr_i = addr;
     lsu_wdata_i = data;
-    lsu_size_i = size;
+    // The stimulus is written as log2(bytes) and "unsigned"; the DUT takes the
+    // core's own ls_size_e and mem_signed.
+    lsu_size_i = ls_size_e'(size[1:0]);
     lsu_write_i = is_write;
-    lsu_unsigned_i = is_unsigned;
+    lsu_signed_i = !is_unsigned;
     lsu_id_i = id;
     lsu_valid_i = 1'b1;
     while (!lsu_ready_o) @(negedge clk_i);
@@ -272,9 +274,6 @@ endfunction
 
     issue(64'd4, 64'd0, 3'd3, 1'b0, 1'b0, 4'h6);
     complete_fault(64'd4, 6'd4);
-
-    issue(64'd0, 64'd0, 3'd4, 1'b0, 1'b0, 4'h7);
-    complete_fault(64'd0, 6'd2);
 
     pma_allow_i = 1'b0;
     pma_fault_code_i = 6'd7;
