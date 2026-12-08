@@ -194,12 +194,21 @@ module s1_mem
   logic pmp_ok;
   assign pmp_ok = pmp_allow_i;
 
-  logic in_mem, misalign, atomic_bad, in_fault, in_ok_read, in_ok_write;
+  logic in_acc, in_mem, is_atomic, misalign, atomic_bad, in_fault, in_ok_read, in_ok_write;
   logic [5:0] fault_code;
-  assign in_mem      = mem_valid_i && !mem_i.exc && (rd_acc || wr_acc) && !sc_skip;
-  assign misalign    = pma_i.align_natural && ((in_addr & ((XLEN'(1) << in_lg) - XLEN'(1))) != '0);
+  assign is_atomic   = (mem_i.amo_op != AMO_NONE);
+  // in_acc is the access that is CHECKED; in_mem is the one that touches
+  // memory.  They differ for an SC with no reservation: it must still fault on
+  // a bad address before the missing reservation makes it fail quietly.
+  assign in_acc      = mem_valid_i && !mem_i.exc && (rd_acc || wr_acc);
+  assign in_mem      = in_acc && !sc_skip;
+  // LR, SC and AMO must be naturally aligned wherever they are (RISC-V A: a
+  // misaligned atomic raises an exception); other accesses only where the
+  // region asks for it.  Either way it is an access fault (INTERFACES.md P3).
+  assign misalign    = (pma_i.align_natural || is_atomic)
+                    && ((in_addr & ((XLEN'(1) << in_lg) - XLEN'(1))) != '0);
   assign atomic_bad  = ((is_lr || is_sc) && !pma_i.atomic_lrsc) || (is_amox && !pma_i.atomic_amo);
-  assign in_fault    = in_mem && (pma_fault_i || misalign || atomic_bad || !pmp_ok);
+  assign in_fault    = in_acc && (pma_fault_i || misalign || atomic_bad || !pmp_ok);
   assign fault_code  = (mem_i.is_load || is_lr) ? EXC_LOAD_ACCESS_FAULT : EXC_STORE_ACCESS_FAULT;
   assign in_ok_read  = in_mem && !in_fault && rd_acc;
   assign in_ok_write = in_mem && !in_fault && (mem_i.is_store || is_sc);

@@ -29,7 +29,7 @@
   task automatic install_expectation();
     int unsigned pg, off, lg;
     logic        is_lr, is_sc, amox, rd_acc, wr_acc, sext;
-    logic        in_mem, misalign, atomic_bad, fault, sc_skip;
+    logic        in_acc, in_mem, misalign, atomic_bad, fault, sc_skip;
     logic [XLEN-1:0] raw, old_val, opa, opb, nv;
     pma_t        p;
 
@@ -47,10 +47,15 @@
 
     sc_skip = is_sc && !(res_valid && res_addr == mem_in.mem_addr && res_lg == lg);
 
-    in_mem     = !mem_in.exc && (rd_acc || wr_acc) && !sc_skip;
-    misalign   = p.align_natural && ((mem_in.mem_addr & ((XLEN'(1) << lg) - XLEN'(1))) != '0);
+    // Every access is checked, including an SC that holds no reservation;
+    // only one that passes and is not skipped touches memory.  Atomics must be
+    // naturally aligned in every region (RISC-V A).
+    in_acc     = !mem_in.exc && (rd_acc || wr_acc);
+    in_mem     = in_acc && !sc_skip;
+    misalign   = (p.align_natural || is_lr || is_sc || amox)
+              && ((mem_in.mem_addr & ((XLEN'(1) << lg) - XLEN'(1))) != '0);
     atomic_bad = ((is_lr || is_sc) && !p.atomic_lrsc) || (amox && !p.atomic_amo);
-    fault      = in_mem && ((pg == PG_FAULT) || misalign || atomic_bad
+    fault      = in_acc && ((pg == PG_FAULT) || misalign || atomic_bad
                             || ((pg == PG_NOWRITE) && wr_acc));
 
     e_in       = mem_in;
