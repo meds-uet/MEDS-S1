@@ -26,7 +26,8 @@ Status tags follow CODING_STANDARD.md §5. This table is the fastest way to see 
 | `s1_id.sv`, `s1_hazard.sv` | WIP | T-02 | `tb_s1_id`, `tb_s1_hazard` | [page](../../docs/modules/s1_id.md) |
 | `s1_execute.sv` | WIP — unit-verified, needs `decoded_op_t` (#4) | T-02 | `tb_s1_execute` (594322 checks) | [page](../../docs/modules/s1_execute.md) |
 | `s1_regfile.sv` | COMPLETE | T-02 | `tb_s1_regfile` (10180 checks) | [page](../../docs/modules/s1_regfile.md) |
-| `s1_csr.sv` | TODO | T-03 | | |
+| `csr/s1_csr_file.sv` | WIP | T-03 | `tb_s1_csr_file` (30 checks) | [page](../../docs/modules/s1_csr_file.md) |
+| `csr/s1_csr_legalize.sv` | WIP | T-03 | through `tb_s1_csr_file` | [page](../../docs/modules/s1_csr_legalize.md) |
 | `s1_completion_buffer.sv` | TODO | **R-01 (critical path)** | | |
 | `s1_mxif_port.sv` | TODO | **R-01 (critical path)** | | |
 | `s1_mem.sv` | WIP — unit- and integration-verified | R-02 | `tb_s1_mem` (4139870 checks) | [page](../../docs/modules/s1_mem.md) |
