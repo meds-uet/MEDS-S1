@@ -18,7 +18,11 @@ module s1_core
 #(
   parameter logic [XLEN-1:0] RESET_PC    = BOOT_ADDR,
   // SPEC 7.2: decode an unrecognised encoding as an MXIF candidate, not illegal.
-  parameter bit              MXIF_EN     = 1'b0
+  parameter bit              MXIF_EN     = 1'b0,
+  // A multiplier/divider is attached to the md_* port.  Clear: RV64M is illegal.
+  parameter bit              RV64M_EN    = 1'b0,
+  // Something executes cache-block operations.  Clear: Zicbom/Zicboz are illegal.
+  parameter bit              ZICBO_EN    = 1'b0
 ) (
   input  logic            clk_i,
   input  logic            rst_ni,
@@ -217,7 +221,9 @@ module s1_core
                         || !sb_empty;
 
   s1_id #(
-    .MXIF_EN (MXIF_EN)
+    .MXIF_EN  (MXIF_EN),
+    .RV64M_EN (RV64M_EN),
+    .ZICBO_EN (ZICBO_EN)
   ) u_id (
     .clk_i               (clk_i),
     .rst_ni              (rst_ni),

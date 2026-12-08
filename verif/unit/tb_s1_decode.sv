@@ -23,13 +23,22 @@ module tb_s1_decode;
 
   // ---------------------------------------------------------------------------
   // DUTs -- one per MXIF_EN configuration, since that parameter changes the
-  // legality of unrecognised opcodes (SPEC 7.2 design note).
+  // legality of unrecognised opcodes (SPEC 7.2 design note), and one built the
+  // way s1_cpu builds it today: no coprocessor, no multiplier/divider, nothing
+  // to execute cache-block operations.
   // ---------------------------------------------------------------------------
   logic [ILEN-1:0] instr;
   logic [XLEN-1:0] pc;
 
   decoded_op_t dec_mxif_on;
   decoded_op_t dec_mxif_off;
+  decoded_op_t dec_base;
+
+  s1_decode #(.MXIF_EN(1'b0), .RV64M_EN(1'b0), .ZICBO_EN(1'b0)) dut_base (
+    .instr_i (instr),
+    .pc_i    (pc),
+    .decoded_o (dec_base)
+  );
 
   s1_decode #(.MXIF_EN(1'b1)) dut_mxif_on (
     .instr_i (instr),
@@ -98,6 +107,7 @@ module tb_s1_decode;
   `include "verif/unit/tb_s1_decode_m.svh"
   `include "verif/unit/tb_s1_decode_a.svh"
   `include "verif/unit/tb_s1_decode_system.svh"
+  `include "verif/unit/tb_s1_decode_contract.svh"
 
   task automatic test_pseudo();
     // ==========================================================================
@@ -215,6 +225,7 @@ module tb_s1_decode;
     test_system();
     test_pseudo();
     test_mxif_and_guards();
+    test_core_contracts();
 
     // ==========================================================================
     // Summary

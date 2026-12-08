@@ -18,7 +18,15 @@ module s1_decode
   // Whether a coprocessor is attached at all (soc.yaml MXIF_EN, SPEC 5.3's
   // per-config MXIF column).  With this clear, every unrecognised opcode is
   // illegal instead of an MXIF candidate -- SPEC 7.2 design note.
-  parameter bit MXIF_EN = 1'b1
+  parameter bit MXIF_EN  = 1'b1,
+  // Whether a multiplier/divider is attached to EX's md_* port.  With this
+  // clear the RV64M encodings are illegal: decoding them with nothing behind
+  // the port would stall EX for ever.
+  parameter bit RV64M_EN = 1'b1,
+  // Whether something executes the Zicbom/Zicboz cache-block operations.
+  // With this clear they are illegal: retiring CBO.ZERO as a no-op would leave
+  // memory unzeroed and say nothing.
+  parameter bit ZICBO_EN = 1'b1
 ) (
   input  logic [ILEN-1:0] instr_i,
   input  logic [XLEN-1:0] pc_i,
@@ -103,7 +111,7 @@ module s1_decode
         decoded_o.rd_we  = 1'b1;
         if (funct7 == FUNCT7_MULDIV) begin
           decoded_o.unit    = funct3[2] ? UNIT_DIV : UNIT_MUL;
-          decoded_o.illegal = 1'b0;
+          decoded_o.illegal = !RV64M_EN;
           unique case (funct3)
             3'b000: decoded_o.muldiv_op = MULDIV_MUL;
             3'b001: decoded_o.muldiv_op = MULDIV_MULH;
@@ -142,11 +150,11 @@ module s1_decode
         if (funct7 == FUNCT7_MULDIV) begin
           decoded_o.unit   = (funct3 == 3'b000) ? UNIT_MUL : UNIT_DIV;
           unique case (funct3)
-            3'b000: begin decoded_o.muldiv_op = MULDIV_MULW;  decoded_o.illegal = 1'b0; end
-            3'b100: begin decoded_o.muldiv_op = MULDIV_DIVW;  decoded_o.illegal = 1'b0; end
-            3'b101: begin decoded_o.muldiv_op = MULDIV_DIVUW; decoded_o.illegal = 1'b0; end
-            3'b110: begin decoded_o.muldiv_op = MULDIV_REMW;  decoded_o.illegal = 1'b0; end
-            3'b111: begin decoded_o.muldiv_op = MULDIV_REMUW; decoded_o.illegal = 1'b0; end
+            3'b000: begin decoded_o.muldiv_op = MULDIV_MULW;  decoded_o.illegal = !RV64M_EN; end
+            3'b100: begin decoded_o.muldiv_op = MULDIV_DIVW;  decoded_o.illegal = !RV64M_EN; end
+            3'b101: begin decoded_o.muldiv_op = MULDIV_DIVUW; decoded_o.illegal = !RV64M_EN; end
+            3'b110: begin decoded_o.muldiv_op = MULDIV_REMW;  decoded_o.illegal = !RV64M_EN; end
+            3'b111: begin decoded_o.muldiv_op = MULDIV_REMUW; decoded_o.illegal = !RV64M_EN; end
             default: ;  // unrecognised
           endcase
         end else if (funct7 == 7'b000_0000 &&
@@ -324,10 +332,15 @@ module s1_decode
       end
 
       // -- AMO: RV64A. Address = rs1 (no offset). LR takes no rs2. -----------------
+      //    EX takes every memory address from the ALU, so the address is formed
+      //    as rs1 + imm with imm = 0, exactly as a load does.  rs2 is the data
+      //    operand and must not reach the adder.
       OPC_AMO: begin
-        decoded_o.rs1_re = 1'b1;
-        decoded_o.rd_we  = 1'b1;
-        decoded_o.unit   = UNIT_LSU;
+        decoded_o.rs1_re     = 1'b1;
+        decoded_o.rd_we      = 1'b1;
+        decoded_o.unit       = UNIT_LSU;
+        decoded_o.alu_op     = ALU_ADD;
+        decoded_o.op2_is_imm = 1'b1;
         decoded_o.aq     = funct7[1];
         decoded_o.rl     = funct7[0];
         if (funct3 == 3'b010 || funct3 == 3'b011) begin
@@ -368,13 +381,15 @@ module s1_decode
             // cbo.inval/clean/flush (Zicbom) and cbo.zero (Zicboz); imm[11:0]
             // selects the operation (riscv-opcodes rv_zicbo).
             if (rd_f == '0) begin
-              decoded_o.unit   = UNIT_LSU;
-              decoded_o.rs1_re = 1'b1;
+              decoded_o.unit       = UNIT_LSU;
+              decoded_o.rs1_re     = 1'b1;
+              decoded_o.alu_op     = ALU_ADD;   // address = rs1 + 0, as for AMO
+              decoded_o.op2_is_imm = 1'b1;
               unique case (instr_i[31:20])
-                12'h000: begin decoded_o.cbo_op = CBO_INVAL; decoded_o.illegal = 1'b0; end
-                12'h001: begin decoded_o.cbo_op = CBO_CLEAN; decoded_o.illegal = 1'b0; end
-                12'h002: begin decoded_o.cbo_op = CBO_FLUSH; decoded_o.illegal = 1'b0; end
-                12'h004: begin decoded_o.cbo_op = CBO_ZERO;  decoded_o.illegal = 1'b0; end
+                12'h000: begin decoded_o.cbo_op = CBO_INVAL; decoded_o.illegal = !ZICBO_EN; end
+                12'h001: begin decoded_o.cbo_op = CBO_CLEAN; decoded_o.illegal = !ZICBO_EN; end
+                12'h002: begin decoded_o.cbo_op = CBO_FLUSH; decoded_o.illegal = !ZICBO_EN; end
+                12'h004: begin decoded_o.cbo_op = CBO_ZERO;  decoded_o.illegal = !ZICBO_EN; end
                 default: ;  // unrecognised
               endcase
             end

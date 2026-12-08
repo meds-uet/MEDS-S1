@@ -17,7 +17,9 @@
 module s1_id
   import s1_pkg::*;
 #(
-  parameter bit MXIF_EN = 1'b0
+  parameter bit MXIF_EN  = 1'b0,
+  parameter bit RV64M_EN = 1'b1,   // see s1_decode
+  parameter bit ZICBO_EN = 1'b1
 ) (
   input  logic                  clk_i,
   input  logic                  rst_ni,
@@ -58,7 +60,9 @@ module s1_id
   decoded_op_t op;
 
   s1_decode #(
-    .MXIF_EN (MXIF_EN)
+    .MXIF_EN  (MXIF_EN),
+    .RV64M_EN (RV64M_EN),
+    .ZICBO_EN (ZICBO_EN)
   ) u_decode (
     .instr_i   (fetch_rsp_i.instr),
     .pc_i      (fetch_rsp_i.pc),
