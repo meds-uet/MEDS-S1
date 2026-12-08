@@ -22,8 +22,8 @@ module tb_meds_s1_clint
   localparam int unsigned WATCHDOG_CYCLES    = 1000;
 
   localparam logic [ADDR_W-1:0] MSIP_OFFSET     = 'h0000;
-  localparam logic [ADDR_W-1:0] MTIME_OFFSET    = 'h4000;
-  localparam logic [ADDR_W-1:0] MTIMECMP_OFFSET = 'hBFF8;
+  localparam logic [ADDR_W-1:0] MTIMECMP_OFFSET = 'h4000;
+  localparam logic [ADDR_W-1:0] MTIME_OFFSET    = 'hBFF8;
   localparam logic [ADDR_W-1:0] UNMAPPED_OFFSET = 'h1000;
 
   localparam logic [REG_DW-1:0] MTIME_PATTERN =

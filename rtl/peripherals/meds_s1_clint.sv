@@ -1,13 +1,25 @@
-
 // Copyright 2026 Maktab-e-Digital Systems Lahore.
 // Licensed under the Apache License, Version 2.0, see LICENSE file for details.
 // SPDX-License-Identifier: Apache-2.0
-
-// meds_s1_clint
-// Contract: docs/modules/meds_s1_clint.md
 //
-// Single-hart CLINT providing machine software and timer interrupts.
-// MTIME advances only when rtc_tick_i is asserted.
+// =============================================================================
+// meds_s1_clint : core-local interruptor                             [COMPLETE]
+//
+// Software (msip) and timer (mtime / mtimecmp) interrupts, in the SiFive CLINT
+// register layout that existing software expects:
+//
+//   0x0000  msip      bit 0 raises the machine software interrupt
+//   0x4000  mtimecmp  timer comparand
+//   0xBFF8  mtime     real-time counter; advances on rtc_tick_i, never on clk_i
+//
+// MEDS-S1 is single-hart, so there is no hart index anywhere in this module.
+// mtip is a level: mtime >= mtimecmp.  It is cleared by writing mtimecmp, not
+// by acknowledging anything.
+//
+// Reference: SPEC section 24, INTERFACES.md section 6 (I7), ADR-0005.
+// Contract: docs/modules/meds_s1_clint.md.
+// Testbench: verif/unit/tb_meds_s1_clint.sv.
+// =============================================================================
 
 module meds_s1_clint
   import meds_s1_lite_pkg::*;
@@ -25,8 +37,8 @@ module meds_s1_clint
   localparam int unsigned REG_DW = 64;
 
   localparam logic [ADDR_W-1:0] MSIP_OFFSET     = 'h0000;
-  localparam logic [ADDR_W-1:0] MTIME_OFFSET    = 'h4000;
-  localparam logic [ADDR_W-1:0] MTIMECMP_OFFSET = 'hBFF8;
+  localparam logic [ADDR_W-1:0] MTIMECMP_OFFSET = 'h4000;
+  localparam logic [ADDR_W-1:0] MTIME_OFFSET    = 'hBFF8;
 
   localparam int unsigned MSIP_BIT = 0;
 
@@ -91,8 +103,10 @@ module meds_s1_clint
       if (reg_req.we) begin
         case (reg_req.addr[ADDR_W-1:0])
 
+          // Only when byte 0 is written: a 4-byte access to the upper half of
+          // this 64-bit register must not clear the interrupt.
           MSIP_OFFSET: begin
-            msip <= reg_req.wdata[MSIP_BIT];
+            if (reg_req.wstrb[MSIP_BIT / 8]) msip <= reg_req.wdata[MSIP_BIT];
           end
 
           MTIME_OFFSET: begin
