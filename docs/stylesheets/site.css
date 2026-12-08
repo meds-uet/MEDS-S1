@@ -1,23 +1,212 @@
-/* MEDS-S1 documentation site.  The accent is the one the figures use. */
+/*
+ * MEDS-S1 documentation site.
+ *
+ * The palette and the typefaces are those of the MEDS website
+ * (github.com/meds-uet/meds-uet, src/styles/global.css), so that this site
+ * reads as part of the same family.  To change a colour, change it in the
+ * first block; everything below refers to these names.
+ */
+@import url("https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&display=swap");
+
 :root {
-  --md-primary-fg-color: #b03a2e;
-  --md-primary-fg-color--light: #c8584c;
-  --md-primary-fg-color--dark: #8c2c22;
-  --md-accent-fg-color: #3b5b8c;
+  --meds-brand:       #592e5c;   /* plum: links, accents                  */
+  --meds-brand-dark:  #3d1f40;   /* the header, as on the MEDS navbar     */
+  --meds-brand-deep:  #2e1630;   /* the footer                            */
+  --meds-brand-light: #7a4d7d;   /* hover                                 */
+  --meds-ink:         #1f2937;   /* body text                             */
+  --meds-mauve:       #eadcea;   /* borders                               */
+  --meds-peach:       #ffe6e6;   /* highlights on plum                    */
+  --meds-tint:        #f8f3f8;   /* table heads, code, quiet backgrounds  */
+  --meds-display: "Space Grotesk", "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --meds-shadow: 0 18px 45px rgba(89, 46, 92, 0.10);
 }
 
-/* Figures are generated on a white page; keep that in dark mode. */
+/* ------------------------------------------------------------- light scheme */
+[data-md-color-scheme="default"] {
+  --md-primary-fg-color:        var(--meds-brand-dark);
+  --md-primary-fg-color--light: var(--meds-brand-light);
+  --md-primary-fg-color--dark:  var(--meds-brand-deep);
+  --md-accent-fg-color:         var(--meds-brand-light);
+  --md-accent-fg-color--transparent: rgba(89, 46, 92, 0.10);
+  --md-typeset-a-color:         var(--meds-brand);
+
+  --md-default-fg-color:           var(--meds-ink);
+  --md-default-fg-color--light:    rgba(31, 41, 55, 0.70);
+  --md-default-fg-color--lighter:  rgba(31, 41, 55, 0.40);
+  --md-default-fg-color--lightest: rgba(31, 41, 55, 0.10);
+
+  --md-code-bg-color: var(--meds-tint);
+  --md-code-fg-color: #33263a;
+  --md-footer-bg-color:       var(--meds-brand-deep);
+  --md-footer-bg-color--dark: #22102a;
+
+  --meds-border: var(--meds-mauve);
+  --meds-head:   var(--meds-tint);
+  --meds-title:  var(--meds-brand-dark);
+}
+
+/* -------------------------------------------------------------- dark scheme */
+[data-md-color-scheme="slate"] {
+  --md-hue: 292;                 /* plum-tinted surfaces instead of blue-grey */
+  --md-primary-fg-color:        var(--meds-brand-deep);
+  --md-primary-fg-color--light: var(--meds-brand-light);
+  --md-primary-fg-color--dark:  #22102a;
+  --md-accent-fg-color:         #ecc9ee;
+  --md-accent-fg-color--transparent: rgba(234, 220, 234, 0.10);
+  --md-typeset-a-color:         #dbb5de;
+  --md-footer-bg-color:       #22102a;
+  --md-footer-bg-color--dark: #1a0c20;
+
+  --meds-border: rgba(234, 220, 234, 0.18);
+  --meds-head:   rgba(234, 220, 234, 0.07);
+  --meds-title:  #f1e4f2;
+}
+
+/* ---------------------------------------------------------------- headings */
+.md-typeset h1,
+.md-typeset h2,
+.md-typeset h3,
+.md-typeset h4,
+.md-header__title,
+.md-nav__title {
+  font-family: var(--meds-display);
+}
+
+.md-typeset h1 {
+  color: var(--meds-title);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+.md-typeset h2 {
+  color: var(--meds-title);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  margin-top: 2.2em;
+}
+
+.md-typeset h3 {
+  font-weight: 700;
+}
+
+/* A module page is titled with the module's name: keep it a title, in mono. */
+.md-typeset h1 code {
+  background: none;
+  color: inherit;
+  padding: 0;
+}
+
+/* ------------------------------------------------------------------ header */
+.md-header {
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.md-header__title {
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+.md-header__button.md-logo {
+  padding: 0.2rem;
+}
+
+.md-header__button.md-logo img {
+  height: 2rem;
+  width: 2rem;
+  border-radius: 0.6rem;
+  background: #ffffff;
+  object-fit: cover;
+}
+
+/* Top-level sections: the active one is a pill, as on the MEDS navbar. */
+.md-tabs__item {
+  height: 2.6rem;
+  padding-left: 0.15rem;
+  padding-right: 0.15rem;
+}
+
+.md-tabs__link {
+  margin-top: 0.5rem;
+  padding: 0.3rem 0.85rem;
+  border-radius: 999px;
+  font-weight: 500;
+  opacity: 0.78;
+}
+
+.md-tabs__link:hover {
+  background: rgba(255, 255, 255, 0.10);
+  opacity: 1;
+}
+
+.md-tabs__item--active .md-tabs__link {
+  background: rgba(255, 255, 255, 0.18);
+  opacity: 1;
+}
+
+/* ----------------------------------------------------------------- sidebar */
+.md-nav__item--section > .md-nav__link,
+.md-nav__item--section > label.md-nav__link {
+  font-family: var(--meds-display);
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--md-default-fg-color--light);
+}
+
+.md-nav__link--active,
+.md-nav__item .md-nav__link--active {
+  color: var(--md-typeset-a-color);
+  font-weight: 600;
+}
+
+/* ------------------------------------------------------------------ tables */
+.md-typeset table:not([class]) {
+  border: 1px solid var(--meds-border);
+  border-radius: 0.6rem;
+  box-shadow: none;
+  font-size: 0.74rem;
+}
+
+.md-typeset table:not([class]) th {
+  background: var(--meds-head);
+  color: var(--meds-title);
+  font-weight: 600;
+}
+
+.md-typeset table:not([class]) td {
+  border-top: 1px solid var(--meds-border);
+}
+
+.md-typeset table:not([class]) tbody tr:hover {
+  background: var(--meds-head);
+  box-shadow: none;
+}
+
+/* -------------------------------------------------------------------- code */
+.md-typeset code {
+  border-radius: 0.3rem;
+}
+
+.md-typeset pre > code {
+  border: 1px solid var(--meds-border);
+  border-radius: 0.6rem;
+}
+
+/* ----------------------------------------------------------------- figures */
+/* Figures are generated on a white page; they keep it in dark mode. */
 .md-typeset img[src$=".svg"] {
   background: #ffffff;
-  border: 1px solid #e3e3e3;
-  border-radius: 4px;
-  padding: 4px;
+  border: 1px solid var(--meds-border);
+  border-radius: 0.75rem;
+  padding: 0.5rem;
   max-width: 100%;
 }
 
-/* Wide reference tables scroll inside the page and never break the layout. */
-.md-typeset table:not([class]) {
-  font-size: 0.72rem;
+/* A figure is a link to itself: click to see it at full size. */
+.md-typeset a > img[src$=".svg"] {
+  cursor: zoom-in;
+  display: block;
 }
 
 /* The diagrams are wide.  Use the screen: the default column is 61rem. */
@@ -25,8 +214,82 @@
   max-width: 82rem;
 }
 
-/* A figure is a link to itself: click to see it at full size. */
-.md-typeset a > img[src$=".svg"] {
-  cursor: zoom-in;
-  display: block;
+/* ------------------------------------------------------- notes and warnings */
+.md-typeset .admonition,
+.md-typeset details {
+  border-radius: 0.6rem;
+  box-shadow: none;
+}
+
+.md-typeset .admonition.note,
+.md-typeset details.note {
+  border-color: var(--meds-brand-light);
+}
+
+.md-typeset .note > .admonition-title,
+.md-typeset .note > summary {
+  background-color: var(--md-accent-fg-color--transparent);
+}
+
+.md-typeset .note > .admonition-title::before,
+.md-typeset .note > summary::before {
+  background-color: var(--meds-brand-light);
+}
+
+/* ------------------------------------------------------------------- cards */
+.md-typeset .grid.cards > ul > li {
+  border: 1px solid var(--meds-border);
+  border-radius: 1rem;
+  box-shadow: var(--meds-shadow);
+}
+
+.md-typeset .grid.cards > ul > li:hover {
+  border-color: var(--meds-brand-light);
+  box-shadow: 0 18px 45px rgba(89, 46, 92, 0.18);
+}
+
+/* ---------------------------------------------------- the home page's banner */
+.md-typeset .meds-hero {
+  background: var(--meds-brand);
+  background-image: radial-gradient(circle at 85% 0%, rgba(255, 230, 230, 0.16), transparent 55%);
+  border-radius: 1.4rem;
+  color: rgba(255, 255, 255, 0.80);
+  margin: 0 0 1.6rem;
+  padding: 2rem 2.2rem 1.6rem;
+}
+
+.md-typeset .meds-hero h1 {
+  color: #ffffff;
+  font-size: 2.4rem;
+  margin: 0.5rem 0 0.4rem;
+}
+
+.md-typeset .meds-hero strong {
+  color: #ffffff;
+}
+
+.md-typeset .meds-hero a {
+  color: var(--meds-peach);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.md-typeset .meds-eyebrow {
+  background: rgba(255, 255, 255, 0.10);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+  color: var(--meds-peach);
+  display: inline-block;
+  font-size: 0.6rem;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  padding: 0.25rem 0.8rem;
+  text-transform: uppercase;
+}
+
+/* A two-column table written without a heading row has an empty head: hide it. */
+.md-typeset table:not([class]) th:empty {
+  border: 0;
+  line-height: 0;
+  padding: 0;
 }

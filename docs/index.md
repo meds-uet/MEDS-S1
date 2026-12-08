@@ -1,8 +1,13 @@
+<div class="meds-hero" markdown>
+
+<span class="meds-eyebrow">Maktab-e-Digital Systems · UET Lahore</span>
+
 # MEDS-S1
 
 **An open RISC-V SoC platform for accelerator research.**
-Maktab-e-Digital Systems (MEDS), UET Lahore · Apache-2.0 ·
-[source on GitHub](https://github.com/meds-uet/MEDS-S1)
+Apache-2.0 · [source on GitHub](https://github.com/meds-uet/MEDS-S1)
+
+</div>
 
 MEDS-S1 is a RISC-V system-on-chip that is built to be attached to. The processor in it, the
 **S1 core**, is deliberately conventional, so that a student's work can be the accelerator and its

@@ -25,26 +25,38 @@ site_dir: build/site
 # A broken link or a missing page fails the build, in CI too.
 strict: true
 
+# The look follows the MEDS website (github.com/meds-uet/meds-uet): its plum
+# brand colour, IBM Plex Sans for text and Space Grotesk for headings.  The
+# colours themselves are in docs/stylesheets/site.css.
 theme:
   name: material
+  logo: assets/meds-logo.jpeg
+  favicon: assets/meds-logo.jpeg
+  font:
+    text: IBM Plex Sans
+    code: IBM Plex Mono
+  icon:
+    repo: fontawesome/brands/github
   features:
     - navigation.tabs
+    - navigation.tabs.sticky
     - navigation.sections
     - navigation.indexes
     - navigation.top
     - navigation.footer
     - toc.follow
     - search.highlight
+    - search.suggest
     - content.code.copy
   palette:
     - scheme: default
       primary: custom
       accent: custom
-      toggle: {icon: material/weather-night, name: Dark mode}
+      toggle: {icon: material/weather-night, name: Switch to dark mode}
     - scheme: slate
       primary: custom
       accent: custom
-      toggle: {icon: material/weather-sunny, name: Light mode}
+      toggle: {icon: material/weather-sunny, name: Switch to light mode}
 
 extra_css:
   - stylesheets/site.css
