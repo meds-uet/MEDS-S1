@@ -1,2 +1,0 @@
-waive --rule=parameter-name-style
-waive --rule=forbid-consecutive-null-statements

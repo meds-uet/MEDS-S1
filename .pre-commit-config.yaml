@@ -1,59 +1,43 @@
-# MEDS-S1 -- pre-commit hooks
-# Run `pip install pre-commit && pre-commit install` once per clone to enable.
+# MEDS-S1 -- optional git pre-commit hooks.
+#
+# Nothing here is required: CI runs every check that matters.  The hooks only
+# catch the cheap things before you push.  To use them, once per clone:
+#
+#     pip install pre-commit && make hooks
+#
+# They are kept fast on purpose.  Lint, unit tests and ACT4 are not here --
+# a hook that takes minutes is a hook people switch off.
 
-exclude: '^(docs/figures/|PROJECTS\.md$)'
+exclude: '^(docs/figures/|docs/.*\.pdf$|PROJECTS\.md$|rtl/generated/)'
 
 repos:
-  # Official, well-tested hooks for the two common whitespace issues.
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v4.6.0
     hooks:
       - id: end-of-file-fixer
-        stages: [pre-commit]
-
       - id: trailing-whitespace
-        stages: [pre-commit]
-
       - id: check-merge-conflict
-
-      - id: check-added-large-files
-        args: [--maxkb=500]
-
-      - id: detect-private-key
-
       - id: check-yaml
-
       - id: check-case-conflict
+      - id: detect-private-key
+      - id: check-added-large-files
+        args: [--maxkb=1024]
 
-      - id: no-commit-to-branch
-        args: [--branch, main]
-        stages: [pre-commit]
-
-  # Tabs -> 4 spaces. No standard hook for this (it's convention-specific),
-  # so it's a small local hook using the POSIX `expand` utility.
   - repo: local
     hooks:
-      - id: tabs-to-spaces
-        name: convert tabs to 2 spaces
-        entry: bash -c 'for f in "$@"; do expand -t 2 "$f" > "$f.tmp" && mv "$f.tmp" "$f"; done' --
-        language: system
-        files: '\.(py|sv|svh)$'
-        stages: [pre-commit]
-
-  # Gates below call the Makefile targets, so CI and local commits
-  # run exactly the same checks. Order matters: fixers above run first.
-      - id: verible-check
-        name: Verible check
-        entry: make verible-check
-        language: system
-        pass_filenames: false
-        require_serial: true
-        stages: [pre-commit]
-
-      - id: ci-check
-        name: CI checks
+      # Structure, docs and generated-file checks: seconds.
+      - id: meds-check
+        name: repository conventions (make check)
         entry: make check
         language: system
         pass_filenames: false
         require_serial: true
-        stages: [pre-commit]
+
+      # Style lint on rtl/.  Skips itself when Verible is not installed.
+      - id: meds-lint-style
+        name: style lint (make lint-style)
+        entry: make lint-style
+        language: system
+        pass_filenames: false
+        require_serial: true
+        files: '^rtl/.*\.sv$'

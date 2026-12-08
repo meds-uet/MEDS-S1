@@ -3,16 +3,28 @@
 #
 # The merge gate.  Budget: under 20 minutes (NFR-3).
 #
-# GROWTH PLAN -- jobs are added here as their owning project lands.  A job that
-# is not ready is present and SKIPPED rather than absent, so enabling it is a
-# one-line change instead of a new pipeline:
+# Five jobs, each the same `make` target a contributor runs locally:
 #
-#   archtest  (ACT4 with Sail)        enable in M-11 / T-07  -> drop `if: false`
+#   check       make check        repository conventions            seconds
+#   lint        make lint         Verilator lint + elaboration      ~1 min
+#               make lint-style   Verible, a short rule list
+#   unit        make test-unit    every unit testbench              a few minutes
+#   act4        make act4         architectural certification tests ~2 min once the
+#                                                                   test ELFs are cached
+#   gate        fails if any of the four above failed
+#
+# If a job is red, run its make target on your machine: you will see the same
+# output.  The only tool CI has that you may not is Verible (make lint-style).
+#
+# Runners are pinned to ubuntu-24.04 so that `apt install verilator` gives the
+# version in VERILATOR_VERSION.  ubuntu-latest moves, and a different Verilator
+# accepts different SystemVerilog (issue #31).
+#
+# GROWTH PLAN -- a job that is not ready is present and SKIPPED rather than
+# absent, so enabling it is a one-line change instead of a new pipeline:
+#
 #   cosim     (Spike over RVFI)       enable in R-05         -> drop `if: false`
 #   bench     (CoreMark, Embench)     enable in M-07 / M-08  -> drop `if: false`
-#
-# Until the self-hosted runner is racked, these run on
-# GitHub-hosted runners.  Swap `runs-on` to [self-hosted, meds-ci] then.
 
 name: PR
 
@@ -25,52 +37,41 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 env:
   VERILATOR_VERSION: "5.020"
   VERIBLE_VERSION: "v0.0-4250-gc1fe2daf"
 
 jobs:
-  # ---------------------------------------------------------------- always on
-  structure:
-    name: structure conventions
-    runs-on: ubuntu-latest
+  # --------------------------------------------------------------------- check
+  check:
+    name: repository conventions
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
       - run: pip install pyyaml
-      - name: check repository conventions
-        run: python3 scripts/check_structure.py
+      - name: structure, documentation and generated files
+        run: make check
 
-  docs:
-    name: documentation gates
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: {python-version: "3.12"}
-      - name: every RTL module has a docs/modules page
-        run: python3 scripts/check_docs.py
-
+  # ---------------------------------------------------------------------- lint
   lint:
-    name: lint + elaborate
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        config: [s1_nano, s1_base, s1_ai, s1_linux]
+    name: lint
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - name: install verilator
-        run: sudo apt-get update && sudo apt-get install -y verilator
-      - name: lint ${{ matrix.config }}
-        run: make lint CONFIG=${{ matrix.config }}
-
-  verible:
-    name: verible lint
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y verilator
+          verilator --version
+          verilator --version | grep -q "Verilator ${VERILATOR_VERSION} " || {
+            echo "::error::expected Verilator ${VERILATOR_VERSION}; the runner image has changed"
+            exit 1
+          }
       - name: install verible
         run: |
           curl -fsSL -o verible.tar.gz \
@@ -78,15 +79,20 @@ jobs:
           sha256sum -c ci/verible.sha256
           mkdir -p "$HOME/verible"
           tar -xzf verible.tar.gz -C "$HOME/verible" --strip-components=1
+          rm verible.tar.gz
           echo "$HOME/verible/bin" >> "$GITHUB_PATH"
-          export PATH="$HOME/verible/bin:$PATH"
-          verible-verilog-lint --version
-      - name: verible lint
-        run: make verible-check
+      # The four configs share one RTL tree until the generator (R-04) makes a
+      # config change the hardware, so one elaboration covers all of them; the
+      # config files themselves are validated by `make check`.
+      - name: Verilator lint and elaboration
+        run: make lint
+      - name: Verible style lint
+        run: make lint-style REQUIRE_VERIBLE=1
 
+  # ---------------------------------------------------------------------- unit
   unit:
     name: unit testbenches
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -102,29 +108,84 @@ jobs:
           path: build/unit/**/*.log
           if-no-files-found: ignore
 
-  # ------------------------------------------------ growth slots (see header)
-  archtest:
-    name: ACT / RISCOF vs Sail
-    # ENABLE IN M-11 / T-07: delete the next line once verif/riscof/ has a
-    # working DUT plugin.  See docs/guidelines/VERIFICATION_GUIDE.md section 6.
-    if: false
-    runs-on: ubuntu-latest
+  # ---------------------------------------------------------------------- act4
+  # The tests are built once by the upstream framework from the configuration
+  # in verif/ACT4/config/, and cached.  The cache key is the pinned framework
+  # commit plus a hash of that configuration, so a cached set is always the
+  # right one.  Building needs a RISC-V compiler, the Sail reference model, uv
+  # and Ruby; running needs only Verilator.
+  act4:
+    name: ACT4 architectural tests
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
-      - run: pip install riscof
-      - name: run the architectural test suite
-        run: make riscof CONFIG=s1_base
+      - name: load the pinned ACT4 versions
+        run: grep -E '^[A-Z0-9_]+=' verif/ACT4/act4.env >> "$GITHUB_ENV"
+      - name: install verilator
+        run: sudo apt-get update && sudo apt-get install -y verilator
+
+      - name: restore the test ELFs
+        id: elfs
+        uses: actions/cache@v4
+        with:
+          path: build/act4/elfs
+          key: act4-elfs-${{ hashFiles('verif/ACT4/act4.env', 'verif/ACT4/config/**') }}
+
+      - name: install the ELF build tools
+        if: steps.elfs.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get install -y ruby ruby-dev build-essential
+          sudo gem install bundler --no-document
+          pip install uv
+          mkdir -p "$HOME/sail" "$HOME/riscv"
+          curl -fsSL -o sail-riscv.tar.gz \
+            "https://github.com/riscv/sail-riscv/releases/download/${SAIL_VERSION}/sail-riscv-Linux-x86_64.tar.gz"
+          sha256sum -c ci/sail.sha256
+          tar -xzf sail-riscv.tar.gz -C "$HOME/sail" --strip-components=1
+          curl -fsSL -o riscv-gcc.tar.xz \
+            "https://github.com/riscv-collab/riscv-gnu-toolchain/releases/download/${RISCV_TOOLCHAIN_VERSION}/riscv64-elf-ubuntu-24.04-gcc.tar.xz"
+          sha256sum -c ci/riscv-gcc.sha256
+          tar -xJf riscv-gcc.tar.xz -C "$HOME/riscv" --strip-components=1
+          rm sail-riscv.tar.gz riscv-gcc.tar.xz
+          echo "$HOME/sail/bin"  >> "$GITHUB_PATH"
+          echo "$HOME/riscv/bin" >> "$GITHUB_PATH"
+      - name: build the test ELFs
+        if: steps.elfs.outputs.cache-hit != 'true'
+        run: make act4-elfs
+
+      - name: run the tests
+        run: make act4-run
+      - name: keep the plain report
+        if: always()
+        run: cp build/act4/report.md build/act4/report-plain.md 2>/dev/null || true
+      - name: run the tests again with random memory back-pressure
+        run: make act4-run STALL=1
+
+      - name: summary
+        if: always()
+        run: |
+          for f in build/act4/report-plain.md build/act4/report.md; do
+            [ -f "$f" ] && cat "$f" >> "$GITHUB_STEP_SUMMARY" && echo >> "$GITHUB_STEP_SUMMARY"
+          done
+          [ -f build/act4/elfs/test_list.md ] && cat build/act4/elfs/test_list.md >> "$GITHUB_STEP_SUMMARY" || true
       - uses: actions/upload-artifact@v4
         if: always()
-        with: {name: riscof-report, path: verif/riscof/report/}
+        with:
+          name: act4-report
+          path: |
+            build/act4/report*.md
+            build/act4/results.json
+            build/act4/run/**/*.log
+          if-no-files-found: ignore
 
+  # ------------------------------------------------ growth slots (see header)
   cosim:
     name: Spike co-simulation over RVFI
     # ENABLE IN R-05: delete once verif/cosim/ has a working comparator.
     if: false
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - name: compare every retired instruction against Spike
@@ -134,7 +195,7 @@ jobs:
     name: benchmarks + regression gate
     # ENABLE IN M-07 / M-08: delete once sw/apps/ has the benchmark suite.
     if: false
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - run: make bench CONFIG=s1_base
@@ -146,18 +207,17 @@ jobs:
   # ------------------------------------------------------------------ summary
   gate:
     name: merge gate
-    runs-on: ubuntu-latest
-    needs: [structure, docs, lint, verible, unit]
+    runs-on: ubuntu-24.04
+    needs: [check, lint, unit, act4]
     if: always()
     steps:
       - name: fail if any required job failed
         run: |
-          echo "structure: ${{ needs.structure.result }}"
-          echo "docs:      ${{ needs.docs.result }}"
-          echo "lint:      ${{ needs.lint.result }}"
-          echo "verible:   ${{ needs.verible.result }}"
-          echo "unit:      ${{ needs.unit.result }}"
-          if [ "${{ contains(needs.*.result, 'failure') }}" = "true" ]; then
+          echo "check: ${{ needs.check.result }}"
+          echo "lint:  ${{ needs.lint.result }}"
+          echo "unit:  ${{ needs.unit.result }}"
+          echo "act4:  ${{ needs.act4.result }}"
+          if [ "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}" = "true" ]; then
             echo "::error::merge gate failed -- nothing merges red"
             exit 1
           fi
