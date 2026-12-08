@@ -1,0 +1,3 @@
+# What builds the documentation site (`make site`).  Pinned so that the site
+# a pull request previews is the site main publishes.
+mkdocs-material==9.6.23

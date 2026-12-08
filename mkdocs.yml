@@ -1,0 +1,138 @@
+# Copyright 2026 Maktab-e-Digital Systems Lahore.
+# SPDX-License-Identifier: Apache-2.0
+#
+# The MEDS-S1 documentation site: the Markdown under docs/, as web pages.
+#
+#   make site          build it into build/site (needs: pip install -r docs/requirements.txt)
+#   make site-serve    preview at http://127.0.0.1:8000, rebuilding as you edit
+#
+# .github/workflows/pages.yml builds it on every pull request and publishes it
+# from main to GitHub Pages.
+#
+# To add a page: write the .md file under docs/ and add one line to `nav` below.
+
+site_name: MEDS-S1
+site_description: An open RISC-V SoC platform for accelerator research. Maktab-e-Digital Systems, UET Lahore.
+site_url: https://meds-uet.github.io/MEDS-S1/
+repo_url: https://github.com/meds-uet/MEDS-S1
+repo_name: meds-uet/MEDS-S1
+edit_uri: edit/main/docs/
+copyright: Copyright 2026 Maktab-e-Digital Systems Lahore. Apache-2.0.
+
+docs_dir: docs
+site_dir: build/site
+
+# A broken link or a missing page fails the build, in CI too.
+strict: true
+
+theme:
+  name: material
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.indexes
+    - navigation.top
+    - navigation.footer
+    - toc.follow
+    - search.highlight
+    - content.code.copy
+  palette:
+    - scheme: default
+      primary: custom
+      accent: custom
+      toggle: {icon: material/weather-night, name: Dark mode}
+    - scheme: slate
+      primary: custom
+      accent: custom
+      toggle: {icon: material/weather-sunny, name: Light mode}
+
+extra_css:
+  - stylesheets/site.css
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.highlight
+  - pymdownx.superfences
+
+# Links that leave docs/ (to rtl/, verif/, the specs ...) go to the file on GitHub.
+hooks:
+  - scripts/mkdocs_hooks.py
+
+# The directory README and the page templates are for people working in the
+# repository, not for the site.
+exclude_docs: |
+  /README.md
+  /requirements.txt
+  TEMPLATE.md
+
+nav:
+  - Home: index.md
+  - The core:
+      - core/index.md
+      - "IF: fetch": core/if.md
+      - "ID: decode": core/id.md
+      - "EX: execute": core/ex.md
+      - "MEM: memory": core/mem.md
+      - "WB: commit": core/wb.md
+      - Hazards and forwarding: core/hazards.md
+      - Traps, interrupts and CSRs: core/traps.md
+      - CSR reference: core/csr-reference.md
+      - Putting the core in a system: core/integration.md
+  - Verification:
+      - verification.md
+      - Verification guide: guidelines/VERIFICATION_GUIDE.md
+  - Modules:
+      - modules/README.md
+      - The CPU:
+          - s1_cpu: modules/s1_cpu.md
+          - s1_core: modules/s1_core.md
+          - s1_csr: modules/s1_csr.md
+      - Pipeline:
+          - s1_fetch: modules/s1_fetch.md
+          - s1_rvc_expand: modules/s1_rvc_expand.md
+          - s1_id: modules/s1_id.md
+          - s1_decode: modules/s1_decode.md
+          - s1_hazard: modules/s1_hazard.md
+          - s1_regfile: modules/s1_regfile.md
+          - s1_execute: modules/s1_execute.md
+          - s1_alu: modules/s1_alu.md
+          - s1_mem: modules/s1_mem.md
+          - s1_wb: modules/s1_wb.md
+      - CSRs and traps:
+          - s1_csr_file: modules/s1_csr_file.md
+          - s1_csr_legalize: modules/s1_csr_legalize.md
+          - s1_trap_unit: modules/s1_trap_unit.md
+          - s1_irq_prio: modules/s1_irq_prio.md
+      - Bus and peripherals:
+          - meds_s1_mem_lite_bridge: modules/meds_s1_mem_lite_bridge.md
+          - meds_s1_lite_regif: modules/meds_s1_lite_regif.md
+          - meds_s1_clint: modules/meds_s1_clint.md
+          - meds_s1_plic: modules/meds_s1_plic.md
+          - meds_s1_sram: modules/meds_s1_sram.md
+      - Merged, not in the core yet:
+          - s1_icache: modules/s1_icache.md
+          - s1_icache_controller: modules/s1_icache_controller.md
+          - s1_icache_datapath: modules/s1_icache_datapath.md
+          - s1_dcache_basic: modules/s1_dcache_basic.md
+          - s1_lsu_controller: modules/s1_lsu_controller.md
+          - s1_lsu_datapath: modules/s1_lsu_datapath.md
+  - Contributing:
+      - guidelines/README.md
+      - Onboarding: guidelines/ONBOARDING.md
+      - Coding standard: guidelines/CODING_STANDARD.md
+      - Review checklist: guidelines/REVIEW_CHECKLIST.md
+      - Decisions (ADRs):
+          - adr/README.md
+          - "0001: platform naming": adr/0001-platform-naming.md
+          - "0002: 256-bit backbone": adr/0002-256-bit-backbone.md
+          - "0003: SRAM wrapper": adr/0003-sram-wrapper-mandate.md
+          - "0004: in-order completion": adr/0004-in-order-completion.md
+          - "0005: peripheral bus": adr/0005-peripheral-bus-and-clint.md
+      - Review records: reviews/README.md
+  - Status: status.md

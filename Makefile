@@ -73,7 +73,7 @@ help:
 	@echo
 	@echo "  Everyday"
 	@echo "    check-tools    what is installed, and whether versions match CI"
-	@echo "    csr-gen        regenerate the CSR package from core_csr.yaml"
+	@echo "    csr-gen        regenerate the CSR package and its reference page from core_csr.yaml"
 	@echo "    act4-elfs      (re)build the ACT4 test ELFs for $(ACT4_CONFIG)"
 	@echo "    act4-run       run the ELFs already in build/act4/elfs, no rebuild"
 	@echo "    format         run the Verible formatter on FILES=\"a.sv b.sv\" (optional)"
@@ -82,6 +82,8 @@ help:
 	@echo "  Documentation"
 	@echo "    docs           figures + specification PDF"
 	@echo "    figures        regenerate docs/figures/*.svg"
+	@echo "    site           build the documentation site into build/site (needs mkdocs)"
+	@echo "    site-serve     preview the site at http://127.0.0.1:8000 while you edit"
 	@echo "    pipeline-traces  re-run the pipeline demos on the RTL (then: make figures)"
 	@echo "    catalogue      rebuild the project catalogue PDF"
 	@echo "    projects       regenerate PROJECTS.md from the catalogue"
@@ -159,10 +161,12 @@ check-docs:
 # The checked-in CSR package must match a fresh run of its generator.
 check-csr-gen:
 	@$(PY) gen/s1_csr_gen.py --check
+	@$(PY) $(SCRIPTS)/gen_csr_reference.py --check
 
 .PHONY: csr-gen
 csr-gen:
 	@$(PY) gen/s1_csr_gen.py
+	@$(PY) $(SCRIPTS)/gen_csr_reference.py
 
 # =============================================================================
 # Lint
@@ -284,13 +288,13 @@ $(ACT4_STAMP): $(ACT4_SRC)/.fetched-$(ACT4_COMMIT) $(wildcard $(ACT4_CFGDIR)/*)
 	@mkdir -p $(ACT4_ELFS)
 	@cp -r $(ACT4_DIR)/work/$(ACT4_CONFIG)/elfs/. $(ACT4_ELFS)/
 	@cp $(ACT4_DIR)/work/$(ACT4_CONFIG)/test_list.md $(ACT4_ELFS)/
-	@touch $@
-	@echo "act4: $$(find $(ACT4_ELFS) -name '*.elf' | wc -l) test ELFs in $(ACT4_ELFS)"
 	@# The framework generates the tests of every extension before it selects
 	@# ours: about 4 GB.  Only the ELFs above are needed from here on, so give
 	@# the space back.  `clean -X` removes ignored (generated) files only.
 	@git -C $(ACT4_SRC) clean -qfdX tests
 	@rm -rf $(ACT4_DIR)/work
+	@touch $@
+	@echo "act4: $$(find $(ACT4_ELFS) -name '*.elf' | wc -l) test ELFs in $(ACT4_ELFS)"
 
 act4-clean:
 	@rm -rf $(ACT4_DIR)
@@ -312,15 +316,20 @@ docs: figures pdf
 
 figures:
 	@$(PY) $(SCRIPTS)/gen_diagrams.py
-
-pdf: $(PDF)
-
-$(PDF): $(SPEC) $(SCRIPTS)/build_pdf.py $(wildcard $(FIGS)/*.svg)
-	@$(PY) $(SCRIPTS)/build_pdf.py
-
-html:
 	@$(PY) $(SCRIPTS)/gen_core_figures.py
 	@$(PY) $(SCRIPTS)/gen_pipeline_charts.py
+
+# The documentation site: docs/ as web pages (mkdocs.yml).  CI builds it on
+# every pull request and publishes it from main (.github/workflows/pages.yml).
+.PHONY: site site-serve
+site:
+	@command -v mkdocs >/dev/null 2>&1 \
+	  || { echo "mkdocs not found. Run: pip install -r docs/requirements.txt"; exit 1; }
+	@mkdocs build
+	@echo "site: build/site/index.html"
+
+site-serve:
+	@mkdocs serve
 
 # Re-run the pipeline demo programs on the RTL (docs/figures/pipeline/*.S) and
 # record the traces the pipeline charts are drawn from.  Needed only after an
@@ -328,6 +337,13 @@ html:
 .PHONY: pipeline-traces
 pipeline-traces:
 	@$(PY) $(SCRIPTS)/gen_pipeline_traces.py
+
+pdf: $(PDF)
+
+$(PDF): $(SPEC) $(SCRIPTS)/build_pdf.py $(wildcard $(FIGS)/*.svg)
+	@$(PY) $(SCRIPTS)/build_pdf.py
+
+html:
 	@$(PY) $(SCRIPTS)/build_pdf.py --gen --keep-html
 
 catalogue:
