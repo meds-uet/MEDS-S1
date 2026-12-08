@@ -1,7 +1,7 @@
 # MEDS-S1 Coding Standard
 
 **Status:** Draft for Phase-0 ratification ·
-**Enforced by:** `make check`
+**Enforced by:** `make check`, `make lint`, `make lint-style`
 
 > Rules with a **[auto]** tag are checked by `scripts/check_structure.py` or the linter and will
 > fail CI. Rules without it are review items. A rule nobody can check is advice, not a standard —
@@ -10,7 +10,8 @@
 Run before every push:
 
 ```bash
-make check      # structure + lint
+make check      # structure, documentation, generated files
+make lint       # Verilator: no warnings
 make test-unit  # your testbench
 ```
 
@@ -139,6 +140,22 @@ stable payload until `ready`. This one rule prevents most fabric deadlocks.
 | **R-L1** | `make lint` clean before every PR. | **[auto]** |
 | **R-L2** | Every waiver lives in `verif/verilator.vlt` and carries a justification comment. A waiver without a reason is a review blocker. | **[auto]** |
 | **R-L3** | Never waive a warning inline to make CI pass. Fix it, or waive it centrally with a reason a reviewer can argue with. | |
+| **R-L4** | `make lint-style` clean before every PR, for files under `rtl/`. | **[auto]** |
+
+**Two linters, two jobs.**
+
+- **`make lint` is Verilator with `-Wall`.** It finds real defects: an inferred latch, a width
+  mismatch, an unused or undriven signal. It is strict on purpose, and it is the lint that matters.
+- **`make lint-style` is Verible**, with its default rules and three changes
+  (`verif/verible.rules`). It checks naming and a few constructs. It is deliberately short: every
+  rule in it prevents something, and the whole tree passes. It does not check line length, and it
+  does not run on testbenches. CI always runs it; locally it is skipped with a message if Verible
+  is not installed.
+
+**There is no formatting gate.** `make format FILES="…"` runs the Verible formatter on files you
+name, if you want it on a new file of your own. It is never run on the whole tree and never
+checked, because it does not reproduce the house style: on `rtl/core/s1_alu.sv`, the reference
+module, it changes 67 lines. Alignment is a review comment, not a CI failure.
 
 Two traps when editing `verif/verilator.vlt`:
 

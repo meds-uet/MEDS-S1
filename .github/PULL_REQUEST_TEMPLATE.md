@@ -15,9 +15,10 @@ Closes #
 - [ ] `make check` clean (structure + docs gates)
 - [ ] `make lint` clean — no new waivers, or waivers justified in `verif/verilator.vlt`
 - [ ] `make test-unit` green; new/updated testbench included
+- [ ] `make act4` green, if this touches `rtl/core/` (CI runs it either way)
 - [ ] `docs/modules/<module>.md` added or updated (R-D3, NFR-7)
-- [ ] All four configs still elaborate
-- [ ] Generated files regenerated if `configs/*.yaml` changed
+- [ ] `make pipeline-traces figures` run, if this changes pipeline timing
+- [ ] Generated files regenerated (`make csr-gen`) if `core_csr.yaml` changed
 - [ ] **No change to a frozen interface** — or an `interface-change` issue is linked below
 - [ ] Branch is < 2 weeks old and rebased on `main`
 

@@ -8,7 +8,7 @@
 | **Project** | T-01 (core frontend) |
 | **Spec** | SPEC §7.1 (C expansion at the IF/ID boundary), SCOPE_CONTRACT §3 (no compressed MXIF channel); RISC-V Unprivileged ISA, "C" chapter, RV64C column |
 | **Source** | `rtl/core/s1_rvc_expand.sv` |
-| **Testbench** | `verif/unit/tb_s1_rvc_expand.sv`: 131 177 checks, exhaustive |
+| **Testbench** | `verif/unit/tb_s1_rvc_expand.sv`: 112,384 checks, exhaustive |
 
 ## Purpose
 

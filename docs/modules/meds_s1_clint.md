@@ -6,7 +6,7 @@
 | **Owner** | Muhammad Abdullah Khan (@AbdullahKh29) |
 | **Backup** | _(assign)_ |
 | **Project** | T-05 (WP9) |
-| **Spec** | SPEC §24, INTERFACES.md §6 (I7), ADR-0005 |
+| **Spec** | SPEC §24, INTERFACES.md §6 (I7), [ADR-0005](../adr/0005-peripheral-bus-and-clint.md) (proposed) |
 | **Source** | `rtl/peripherals/meds_s1_clint.sv` |
 | **Testbench** | `verif/unit/tb_meds_s1_clint.sv` |
 
@@ -58,6 +58,7 @@ The module is single-hart by platform decision. Address and data widths are fixe
 ### Software interrupt
 
 - `msip` is controlled by writes to offset `0x0000`.
+- Only a write that includes byte 0 changes it (`wstrb[0]`): a write to the upper bytes of the register alone leaves `msip` as it was.
 - Writing a value with bit 0 set asserts `msip_o`.
 - Writing a value with bit 0 clear deasserts `msip_o`.
 - Reading the register returns the current state of bit 0.

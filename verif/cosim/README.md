@@ -1,5 +1,12 @@
 # `verif/cosim/` — Layer 2 — trace co-simulation against Spike
 
+> **State: not wired up, and behind the core.** No `make` target and no CI job builds this
+> testbench (that is project R-05). It was written before `s1_cpu` existed: it drives `s1_core`
+> with a CSR stand-in, and it does not connect the MXIF port `s1_core` has since gained, so it does
+> not elaborate today. The assembled CPU is tested by the architectural tests in
+> [`verif/ACT4/`](../ACT4/README.md). When R-05 revives this layer it should drive `s1_cpu`, with
+> the real CSR file; the description below is of the testbench as it was written.
+
 ## What lives here
 The integration testbench for the assembled core (`rtl/core/s1_core.sv`), IF to WB: it runs a
 program through the core and compares every retirement on RVFI with **spike**'s commit log.

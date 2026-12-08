@@ -5,7 +5,7 @@
 | **Status** | DRAFT — defaults recorded below; open questions go to the architect |
 | **Project** | T-03 CSR file, trap unit, privilege |
 | **Source of truth** | `rtl/core/defines/core_csr.yaml` (this page explains it) |
-| **Generated** | `rtl/generated/s1_csr_pkg.sv` by `gen/s1_csr_gen.py` |
+| **Generated** | `rtl/generated/s1_csr_pkg.sv` by `gen/s1_csr_gen.py`; and, for readers, [`docs/core/csr-reference.md`](../../../docs/core/csr-reference.md): the CSRs of the release build, one row each |
 | **Spec** | SPEC §5.3, §10.1–10.3, Appendix C; RISC-V privileged spec §2.1–2.2 |
 
 ## Columns
@@ -37,10 +37,10 @@ Only `impl`, `ro_zero` and `alias_of` are emitted into `CSR_TABLE`. Every other 
 
 ## `csr_illegal_o` rules
 
-`csr_illegal_o` is combinational on the EX query (`csr_addr_i`, `csr_re_i`, `csr_we_i`). Privilege is the current mode `priv_o`, not the MPRV-effective mode.
+`csr_illegal_o` is combinational on the EX query (`csr_addr_i`, `csr_we_i`). A query is made only for a CSR instruction, so there is no separate read enable: `csr_we_i` is all that changes the answer. Privilege is the current mode `priv_o`, not the MPRV-effective mode.
 
 ```
-illegal = (csr_re_i || csr_we_i) && (
+illegal = (
      !decoded(addr)                                   // absent, deferred, external, unlisted
   || (gate_u   && !U_PRESENT)
   || (gate_s   && !S_PRESENT)
@@ -58,7 +58,7 @@ illegal = (csr_re_i || csr_we_i) && (
 - An alias reads `view_of & view_mask`, and its write changes only the `wmask` bits of `view_of`.
 - Added when the counters land: a U/S read of a counter shadow also needs the matching `mcounteren` / `scounteren` bit.
 - Added with S-mode: `satp` from S with `mstatus.TVM = 1` is illegal.
-- `mret` with `priv_o != PRIV_M` changes no state. The illegal-instruction trap is a core issue (ASSUMPTION-9).
+- `mret` with `priv_o != PRIV_M` changes no state. The illegal-instruction trap is raised by the core: EX marks it and WB checks the privilege again before it asserts `mret_o` (ASSUMPTION-9, resolved).
 
 ## Matrix
 
@@ -70,16 +70,17 @@ illegal = (csr_re_i || csr_we_i) && (
 | `marchid` | 0xF12 | M | yes | no | ro_zero | – | 0 | 0 | – | – | no |
 | `mimpid` | 0xF13 | M | yes | no | ro_zero | – | 0 | 0 | – | – | no |
 | `mhartid` | 0xF14 | M | yes | no | impl | – | `HART_ID` param | 0 | – | – | no |
-| `mstatus` | 0x300 | M | no | no | impl | – | 0 | 0x21888 MPRV MPP MPIE MIE | 0x122 SPP SPIE SIE | UXL=2 if U; SXL=2 if S | yes |
-| `misa` | 0x301 | M | no (WARL) | no | impl | – | – | 0 | – | MXL=2, I, M, C; U if U; A per config | no |
+| `mconfigptr` | 0xF15 | M | yes | no | ro_zero | – | 0 | 0 | – | – | no |
+| `mstatus` | 0x300 | M | no | no | impl | – | 0; MPP = M when there is no U-mode | 0x21888 MPRV MPP MPIE MIE | 0x122 SPP SPIE SIE | UXL=2 if U; SXL=2 if S | yes |
+| `misa` | 0x301 | M | no (WARL) | no | impl | – | – | 0 | – | MXL=2. The extension letters are not in the table: they are the `MISA_EXT` parameter, which `s1_cpu` computes from what the build executes | no |
 | `medeleg` | 0x302 | M | no | no | impl | S | 0 | 0xB3FF | – | – | no |
 | `mideleg` | 0x303 | M | no | no | impl | S | 0 | 0x222 | – | – | no |
 | `mie` | 0x304 | M | no | no | impl | – | 0 | 0x888 MEIE MTIE MSIE | 0x222 SEIE STIE SSIE | – | no |
 | `mtvec` | 0x305 | M | no | no | impl (WARL) | – | 0 | all | – | – | no |
 | `mcounteren` | 0x306 | M | no | no | deferred | U | | | | | |
 | `menvcfg` | 0x30A | M | no | no | ro_zero | U | 0 | 0 | – | – | no |
-| `mcountinhibit` | 0x320 | M | no | no | deferred | – | | | | | |
-| `mhpmevent3–15` | 0x323–0x32F | M | no | no | deferred | – | | | | | |
+| `mcountinhibit` | 0x320 | M | no | no | impl | – | 0 | 0x5 IR CY | – | – | no |
+| `mhpmevent3–31` | 0x323–0x33F | M | no | no | ro_zero | – | 0 | 0 | – | – | no |
 | `mscratch` | 0x340 | M | no | no | impl | – | 0 | all | – | – | no |
 | `mepc` | 0x341 | M | no | no | impl | – | 0 | all but bit 0 | – | – | yes |
 | `mcause` | 0x342 | M | no | no | impl | – | 0 | all | – | – | yes |
@@ -88,9 +89,9 @@ illegal = (csr_re_i || csr_we_i) && (
 | `pmpcfg0`, `pmpcfg2` | 0x3A0, 0x3A2 | M | no | no | deferred | PMP | | | | | |
 | `pmpcfg1`, `pmpcfg3` | 0x3A1, 0x3A3 | M | no | no | absent | – | | | | | |
 | `pmpaddr0–15` | 0x3B0–0x3BF | M | no | no | deferred | PMP | | | | | |
-| `mcycle` | 0xB00 | M | no | no | deferred | – | | | | | |
-| `minstret` | 0xB02 | M | no | no | deferred | – | | | | | |
-| `mhpmcounter3–15` | 0xB03–0xB0F | M | no | no | deferred | – | | | | | |
+| `mcycle` | 0xB00 | M | no | no | impl | – | 0 | all | – | – | counts every clock unless `mcountinhibit.CY` |
+| `minstret` | 0xB02 | M | no | no | impl | – | 0 | all | – | – | counts each commit unless `mcountinhibit.IR` |
+| `mhpmcounter3–31` | 0xB03–0xB1F | M | no | no | ro_zero | – | 0 | 0 | – | – | no |
 | `sstatus` | 0x100 | S | no | no | alias_of `mstatus`, view 0x80000003000DE762 | S | – | 0x122 | – | – | via `mstatus` |
 | `sie` | 0x104 | S | no | no | alias_of `mie`, view 0x222 | S | – | 0x222 | – | – | no |
 | `stvec` | 0x105 | S | no | no | impl (WARL) | S | 0 | all | – | – | no |
@@ -138,7 +139,8 @@ Each assumption is the default used now. The question under it is what to ask th
 - Question: Appendix C lists `pmpcfg0–3`, but every config is RV64. Can the list be corrected? Who owns PMP storage: the CSR file or the PMP checker?
 
 **ASSUMPTION-5 — Deferred CSRs are illegal for now.**
-- Deferred: the counters, `mcounteren`, `scounteren`, `mcountinhibit`, the user shadows, `tselect`/`tdata1–3`, and `dcsr`/`dpc`/`dscratch0–1`.
+- Deferred: `mcounteren`, `scounteren`, the user counter shadows, `tselect`/`tdata1–3`, and `dcsr`/`dpc`/`dscratch0–1`.
+- No longer deferred: `mcycle`, `minstret` and `mcountinhibit` are implemented, and `mhpmcounter3–31` / `mhpmevent3–31` read zero. The architectural tests for machine mode require all of them to exist.
 - Debug-only CSRs are illegal outside Debug Mode, and Debug Mode does not exist yet.
 - Question: is a temporary illegal-instruction trap on these acceptable until the counters and debug land?
 
@@ -153,12 +155,13 @@ Each assumption is the default used now. The question under it is what to ask th
 - Question: move it to 0xFC0? Which format is meant?
 
 **ASSUMPTION-8 — `misa` and the ID CSRs.**
-- `misa` is read-only: MXL=2; I, M, C on every config; U with U-mode. A comes from the config ISA (S1-Nano is RV64IMC).
+- `misa` is read-only: MXL=2, and one letter per extension **the build really executes**. The letters are the `MISA_EXT` parameter of `s1_csr_file`; `s1_cpu` derives it from the same constants that enable each extension, so the release build reports I, A and C and not M.
 - `misa.S` is 0 on every config, per §10.1.
 - `mvendorid`, `marchid` and `mimpid` read 0. `mhartid` comes from a `HART_ID` parameter.
 - Question: `misa.S = 0` on S1-Linux contradicts the privileged spec if S-mode is implemented there. Which wins? Is a `marchid` value allocated?
 
-**ASSUMPTION-9 — There is no illegal-instruction path for xRET.**
+**ASSUMPTION-9 — There is no illegal-instruction path for xRET.** *Resolved.*
+- `s1_execute` raises an illegal-instruction exception for `MRET` below M-mode and for `SRET`, `DRET` and `SFENCE.VMA`; `s1_wb` checks the privilege again; `mret_o` is asserted for a legal `MRET` only, and `sret` is tied off in `s1_csr`. What follows is the original text, kept for the record.
 - EX queries the CSR file only for Zicsr instructions. WB redirects to `mepc_i` on any xRET, and `mret_o` is MRET | SRET | DRET.
 - So a U-mode `mret` cannot become an illegal-instruction trap from the CSR file. The CSR file only refuses the state change.
 - Question for the core owner: check privilege for xRET in EX (or WB), and split `mret_o` from `sret`/`dret`.
@@ -172,7 +175,7 @@ Each assumption is the default used now. The question under it is what to ask th
 
 **ASSUMPTION-12 — Reset values.**
 - The privileged spec fixes only priv = M, `mstatus.MIE = 0`, `mstatus.MPRV = 0`, `misa`, and PMP `A`/`L` = 0.
-- Every other reset value is 0, including `mtvec` and `mcause`.
+- Every other reset value is 0, including `mtvec` and `mcause`, with one exception: without U-mode `mstatus.MPP` resets to M, because the field cannot hold a mode the build does not have.
 - Question: is there a required `mtvec` reset value, for example the boot ROM?
 
 **ASSUMPTION-13 — `mstatus` fields beyond MIE, MPIE, MPP, MPRV and the S trap bits are read-only zero.**
@@ -183,7 +186,8 @@ Each assumption is the default used now. The question under it is what to ask th
 - Question: none; this follows the privileged spec. Confirm it is wanted.
 
 **ASSUMPTION-15 — Privileged-spec CSRs outside Appendix C are not added and stay illegal.**
-- These are `mconfigptr` (0xF15), `pmpaddr16–63`, even `pmpcfg4–14`, and `mhpmcounter`/`mhpmevent`/`hpmcounter16–31`.
+- These are `pmpaddr16–63`, even `pmpcfg4–14`, and `hpmcounter16–31`.
+- Since added, as read-only zero, because machine-mode software and the architectural tests read them: `mconfigptr` (0xF15) and `mhpmcounter16–31` / `mhpmevent16–31`.
 - Question: the privileged spec (1.12+) expects these to exist (read-only zero where unimplemented). Can Appendix C be extended?
 
 **ASSUMPTION-16 — Naming of the generator input.**
@@ -195,5 +199,5 @@ Each assumption is the default used now. The question under it is what to ask th
 
 **ASSUMPTION-18 — The CSR file keeps its state in flops, not `meds_s1_sram`.**
 - Trap entry writes several CSRs in one cycle (four `hw_*` slots on one edge), and `s1_core` reads `csr_rdata` combinationally. A `meds_s1_sram` read is registered with one-cycle latency (INTERFACES.md §8), so it cannot serve either.
-- `rtl/core/csr/s1_csr_file.sv` is therefore exempt from structure check S7 (R-C5) in `scripts/check_structure.py`.
+- The storage is a packed vector of registers, not a memory array, so structure check S7 (R-C5) does not apply to it and no exemption is needed.
 - Question: is this acceptable under INTERFACES.md §8 / R-C5?
