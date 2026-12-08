@@ -3,7 +3,7 @@
 // Licensed under the Apache License, Version 2.0, see LICENSE file for details.
 // SPDX-License-Identifier: Apache-2.0
 //
-// Author(s)    : Ayesha Anwar (ayesha.anwaar2005@gmail.com) (Sep,2026)
+// Author(s)    : Ayesha Anwar (GitHub ayeshaanwaar05) (Sep,2026)
 // Modified By  :
 //
 // rv64_golden.svh : reference RV64IMAC_Zicsr_Zifencei decoder             [COMPLETE]

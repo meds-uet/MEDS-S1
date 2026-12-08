@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 // =============================================================================
-// s1_fetch     : IF stage -- PC generation, BTFN, realign, C expansion  [WIP -- T-01]
+// s1_fetch     : IF stage -- PC generation, BTFN, realign, C expansion  [COMPLETE]
 // Description  :
 // Fetches 32-bit words from the I$ over I2 MEM-REQ, realigns 16/32-bit
 // instructions, expands C, predicts BTFN and registers one instruction per

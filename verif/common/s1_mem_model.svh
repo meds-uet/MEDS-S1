@@ -2,7 +2,7 @@
 // Licensed under the Apache License, Version 2.0, see LICENSE file for details.
 // SPDX-License-Identifier: Apache-2.0
 //
-// Author(s)    : Eman Nasar <fatehulnasareman@gmail.com>, GitHub EmanNasar001 (Oct,2026)
+// Author(s)    : Eman Nasar (GitHub EmanNasar001) (Oct,2026)
 // Modified By  :
 //
 // s1_mem_model.svh : the environment tb_s1_mem checks s1_mem against.

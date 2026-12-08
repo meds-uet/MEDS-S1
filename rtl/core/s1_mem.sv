@@ -3,10 +3,10 @@
 // Licensed under the Apache License, Version 2.0, see LICENSE file for details.
 // SPDX-License-Identifier: Apache-2.0
 //
-// Author(s)    : Eman Nasar <fatehulnasareman@gmail.com>, GitHub EmanNasar001 (Oct,2026)
+// Author(s)    : Eman Nasar (GitHub EmanNasar001) (Oct,2026)
 // Modified By  :
 //
-// s1_mem       : MEM stage -- D$ access, store buffer, AMO/LR/SC  [WIP -- R-02]
+// s1_mem       : MEM stage -- D$ access, store buffer, AMO/LR/SC  [COMPLETE]
 // Description  :
 // Takes one instruction per cycle from EX/MEM.  Reads are fetched over I2
 // MEM-REQ and merged byte-wise with pending stores; writes enter a commit-gated

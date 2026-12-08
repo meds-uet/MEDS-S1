@@ -3,10 +3,10 @@
 // Licensed under the Apache License, Version 2.0, see LICENSE file for details.
 // SPDX-License-Identifier: Apache-2.0
 //
-// Author(s)    : Ayesha Anwar (ayesha.anwaar2005@gmail.com) (Sep,2026)
+// Author(s)    : Ayesha Anwar (GitHub ayeshaanwaar05) (Sep,2026)
 // Modified By  :
 //
-// s1_execute   : EX stage -- forwarding, ALU, branch resolution, AGU, CSR RMW  [WIP -- T-02]
+// s1_execute   : EX stage -- forwarding, ALU, branch resolution, AGU, CSR RMW  [COMPLETE]
 // Description  :
 // Resolves operands (SPEC 8.1), executes on s1_alu, resolves branches and
 // redirects fetch on a mispredict, computes load/store addresses and CSR
@@ -177,7 +177,7 @@ module s1_execute
       exctval = ex_i.exctval;
     end else if (op.illegal || op.mxif_candidate || (is_csr && csr_illegal_i)) begin
       // An MXIF candidate is illegal unless a coprocessor accepts it (SPEC
-      // 7.2).  This core has no MXIF port, so nobody can.
+      // 7.2).  The MXIF port is tied off, so nobody can.
       exc     = 1'b1;
       exccode = EXC_ILLEGAL_INSTR;
       exctval = XLEN'(ex_i.instr_raw);
@@ -326,8 +326,9 @@ module s1_execute
   assign mem_valid_o = mem_valid_q;
   assign mem_o       = mem_q;
 
-  // cbo_op has no consumer: Zicbom/Zicboz are decoded but not executed, so a
-  // CBO retires as a no-op today.  instr: EX uses instr_raw, the encoding as
+  // cbo_op has no consumer: nothing executes Zicbom/Zicboz yet.  s1_core
+  // therefore makes those encodings illegal (ZICBO_EN = 0) rather than let a
+  // CBO.ZERO retire as a no-op.  instr: EX uses instr_raw, the encoding as
   // fetched, for RVFI and mtval.
   logic unused_op;
   assign unused_op = ^{op.cbo_op, op.instr};

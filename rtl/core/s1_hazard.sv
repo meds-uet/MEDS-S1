@@ -4,7 +4,7 @@
 //
 // =============================================================================
 // s1_hazard : RAW hazard and forwarding select for one ID-stage instruction
-//                                                                   [WIP -- T-02]
+//                                                                      [COMPLETE]
 // Description  :
 // Purely combinational.  For each source operand, finds the youngest older
 // writer of that register in EX, EX/MEM or a not-yet-completed MEM/WB entry:

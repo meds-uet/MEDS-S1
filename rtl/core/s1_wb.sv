@@ -3,10 +3,10 @@
 // Licensed under the Apache License, Version 2.0, see LICENSE file for details.
 // SPDX-License-Identifier: Apache-2.0
 //
-// Author(s)    : Eman Nasar <fatehulnasareman@gmail.com>, GitHub EmanNasar001 (Oct,2026)
+// Author(s)    : Eman Nasar (GitHub EmanNasar001) (Oct,2026)
 // Modified By  :
 //
-// s1_wb        : WB stage -- the architectural commit point   [WIP -- T-02]
+// s1_wb        : WB stage -- the architectural commit point   [COMPLETE]
 // Description  :
 // Combinational.  The MEM/WB register lives inside s1_mem, so by the time an
 // instruction reaches here it is finished; this stage decides what its arrival

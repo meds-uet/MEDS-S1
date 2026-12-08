@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 // =============================================================================
-// Author(s)    : Eman Nasar <fatehulnasareman@gmail.com>, GitHub EmanNasar001 (Oct,2026)
+// Author(s)    : Eman Nasar (GitHub EmanNasar001) (Oct,2026)
 // Modified By  :
 //
 // tb_s1_mem : unit testbench for s1_mem                           [WIP -- R-02]

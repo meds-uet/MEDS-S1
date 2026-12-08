@@ -4,7 +4,7 @@
 //
 // =============================================================================
 // s1_id : ID stage -- decode, operand resolve, hazards, ID/EX register
-//                                                                   [WIP -- T-02]
+//                                                                      [COMPLETE]
 // Description  :
 // Decodes the IF/ID instruction with s1_decode, resolves rs1/rs2 (register file
 // read, EX/MEM bypass, or an EX-forward select), stalls on a load-use hazard,

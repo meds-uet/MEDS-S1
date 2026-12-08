@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 // =============================================================================
-// s1_core : S1-Core, classic 5-stage in-order pipeline            [WIP -- T-02]
+// s1_core : S1-Core, classic 5-stage in-order pipeline              [COMPLETE]
 // Description  :
 // IF -> ID -> EX -> MEM -> WB.  In-order completion, WB is the commit point.
 // RV64IAC_Zicsr_Zifencei, M and U mode; RV64M, the CSR file and PMP are outside.
