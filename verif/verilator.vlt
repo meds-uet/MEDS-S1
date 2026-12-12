@@ -45,6 +45,12 @@ lint_off -rule UNUSEDPARAM -file "*meds_s1_lite_pkg.sv"
 // is the reason a PLIC with 15 usable sources is parameterised as 16.
 lint_off -rule UNUSEDSIGNAL -file "*meds_s1_plic.sv" -match "*irq_i*"
 
+// meds_s1_uart_regs_axil decodes a word-aligned register map.  Address bits [1:0]
+// are the byte offset and the bits above the last register (ADDR_W = 8 leaves
+// [7:5]) are reserved.  The registers are written by byte lane, so wdata[15:8]
+// (between the WDATA byte and the CTRL.NCO field) and wstrb[1] are reserved too.
+// Bits the register map does not define are meant to be ignored, not a defect.
+lint_off -rule UNUSEDSIGNAL -file "*meds_s1_uart_regs_axil.sv" -match "*s_axi_*"
 // verif/cosim/ -- the whole-core testbench (tb_s1_core) and its CSR stand-in.
 // They declare every port of the DUT and read only the ones they check.
 lint_off -rule UNUSEDSIGNAL -file "*verif/cosim/tb_*.sv"
