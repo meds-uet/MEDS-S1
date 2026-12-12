@@ -7,13 +7,16 @@ Welcome. This file is the short version; the long versions are linked from each 
 ## 1. Five minutes to your first build
 
 ```bash
-git clone https://github.com/meds-uet/meds-s1 && cd meds-s1
-make check-tools     # tells you what is missing
-make ci              # structure + lint + unit tests -- should be green
+git clone https://github.com/meds-uet/MEDS-S1.git && cd MEDS-S1
+make check-tools                    # tells you what is missing
+make check lint test-unit           # needs only Python and Verilator -- should be green
 ```
 
-If `make ci` is green, your environment works. If it is not and the message does not tell you how to
+If those are green, your environment works. If one is not and the message does not tell you how to
 fix it, **that is our bug** — open an issue labelled `type:docs`.
+
+The full gate is `make ci`, which adds the style lint and the RISC-V architectural tests
+(`make act4`). You do not need their extra tools to start: CI runs both on every pull request.
 
 Then read [`docs/guidelines/ONBOARDING.md`](docs/guidelines/ONBOARDING.md).
 
@@ -44,6 +47,7 @@ The three rules that matter most:
 git checkout -b m-01/uart-wrapper       # <project-id>/<short-description>
 # ... work ...
 make check && make lint && make test-unit
+make act4                               # if you touched rtl/core/: the architectural tests
 git commit -m "m-01: add AXI4-Lite UART wrapper
 
 Wraps the OpenTitan UART with the register window of SPEC section 24.
@@ -53,7 +57,13 @@ Closes #42"
 git push -u origin m-01/uart-wrapper
 ```
 
-Then open a PR, fill in the template, link the issue.
+Then open a PR, fill in the template, link the issue. CI runs the same targets; the one check that
+must be green is **merge gate**. If it is red, run the failing job's `make` target locally — you
+will see the same output.
+
+**Changed how a module behaves?** Change its page in `docs/modules/` in the same PR. If you changed
+pipeline timing, run `make pipeline-traces figures`: the charts in the documentation are measured
+on the RTL, and the build tells you if a caption stopped being true.
 
 **Rules that are not negotiable:**
 

@@ -11,19 +11,27 @@
 
 Each layer catches a different bug class. All five are needed; none substitutes for another.
 
-| Layer | What it checks | Runs | Catches | Owner project |
-|---|---|---|---|---|
-| **0** Lint + elaboration | syntax, latches, width mismatches, all four configs build | every push | typos, latches, config rot | M-10 |
-| **1** Unit tests | one module against hand-derived expectations | every PR | logic errors inside a block | M-05, M-06 |
-| **2** Co-simulation | every retired instruction vs Spike over RVFI | every PR | integration and semantic errors | R-05 |
-| **3** ACT4 | compliance with the ratified ISA vs Sail | every PR | spec misreadings, corner cases | M-11, T-07 |
-| **4** Random + coverage | randomly generated sequences, functional coverage | nightly | hazards, timing, the unimagined | T-07 |
-| — | **Formal** (orthogonal) | riscv-formal, SVA liveness | nightly | unreachable states, deadlock | R-01, T-07 |
+| Layer | What it checks | Runs | Catches | Owner project | Today |
+|---|---|---|---|---|---|
+| **0** Lint + elaboration | syntax, latches, width mismatches | every PR | typos, latches | M-10 | **running**: `make lint`, `make lint-style` |
+| **1** Unit tests | one module against hand-derived expectations | every PR | logic errors inside a block | M-05, M-06 | **running**: `make test-unit`, 22 testbenches |
+| **2** Co-simulation | every retired instruction vs Spike over RVFI | every PR | integration and semantic errors | R-05 | not wired up; the testbench is in `verif/cosim/` |
+| **3** ACT4 | compliance with the ratified ISA vs Sail | every PR | spec misreadings, corner cases | M-11, T-07 | **running**: `make act4`, 170 tests |
+| **4** Random + coverage | randomly generated sequences, functional coverage | nightly | hazards, timing, the unimagined | T-07 | not started |
+| — | **Formal** (orthogonal) | riscv-formal, SVA liveness | nightly | unreachable states, deadlock | R-01, T-07 | not started |
+
+[How the core is tested](../verification.md) describes the layers that run, from a user's side.
 
 **Layer 2 is the backbone and it is built before the datapath exists.** A directed test costs twenty
 minutes and covers one case. A co-simulation harness costs three days and covers every case any
 program exercises, forever. Teams that skip it spend the three days anyway as one-off debugging and
 get no reusable asset for it.
+
+> **Where this project is, honestly.** The core was assembled with layers 0, 1 and 3 and without
+> layer 2. Layer 3 found three integration bugs that every unit test had passed
+> ([the list](../verification.md#why-unit-tests-were-not-enough)). Architectural tests check the
+> values a test looks at; co-simulation checks every instruction. Layer 2 is still the next thing
+> to build.
 
 ---
 
@@ -33,10 +41,10 @@ get no reusable asset for it.
 verif/
 ├── unit/          layer 1 — you are probably here
 ├── cosim/         layer 2 — Spike comparison over RVFI
-├── riscof/        layer 3 — architectural compliance (ACT)
+├── ACT4/          layer 3 — architectural tests: the core's description, the harness
 ├── formal/        riscv-formal + SVA properties
 ├── conformance/   MXIF and socket conformance — reusable, outlive every accelerator
-└── common/        clock/reset generators, BFMs, scoreboards
+└── common/        reference models and encoders shared by testbenches
 ```
 
 ---
@@ -100,9 +108,12 @@ checks nothing exits 0 too — requiring the count is what catches that.
 
 ```bash
 make test-unit                     # every unit testbench
-make test-unit TB=s1_alu           # just one
+make test-unit TB=tb_s1_alu        # just one
 python3 scripts/run_unit_tests.py --tb alu --keep    # reuse the build dir while iterating
-make lint                          # elaboration + lint, all configs
+make act4                          # the architectural tests, on the whole core
+make act4 ACT4_FILTER=Zca          # some of them
+make act4 STALL=1                  # with random back-pressure from memory
+make lint                          # elaboration + lint
 make check                         # structure conventions
 ```
 
@@ -123,21 +134,33 @@ flags locally; **do not** commit VCDs.
 
 ---
 
-## 6. Adding ACT (architectural compliance) — the growth path
+## 6. The architectural tests (ACT4)
 
-Layer 3 is scaffolded and **intentionally skipped in CI** until M-11 and T-07 land. The job exists in
-`.github/workflows/pr.yml` so that turning it on is a one-line change rather than a new pipeline.
+Layer 3 runs on every pull request. The practical guide is
+[`verif/ACT4/README.md`](../../verif/ACT4/README.md); this section is the policy.
 
-Order of work:
+**The tests are not ours.** They come from `riscv/riscv-arch-test`, at the commit pinned in
+`verif/ACT4/act4.env`. The expected results come from Sail. What we maintain is the *description of
+the core* the framework selects tests from (`verif/ACT4/config/`) and the harness that runs them.
 
-1. `verif/riscof/config.ini` — DUT plugin (MEDS-S1) and reference plugin (Sail).
-2. `verif/riscof/meds_s1/` — the DUT plugin: how to build a test, run it, and produce a signature.
-3. Get `riscof run --suite=riscv-arch-test/riscv-test-suite/rv64i_m/I` green locally.
-4. Delete the `if: false` on the `archtest` job and set the pass threshold to 100%.
-5. Extend to `M`, `C`, `Zicsr`, `Zifencei`, then privileged.
+**The description must be true.** Each test checks itself, so there is no partial credit and no
+threshold: a test passes or it does not. The one way to cheat is to describe a smaller core than
+the one in the RTL, so that the hard tests are never selected. A change to `verif/ACT4/config/` is
+therefore reviewed as a change to what the core claims to implement, and must match `misa` and the
+[status page](../status.md).
 
-The signature-comparison model means a test either matches the Sail reference exactly or it does
-not. There is no partial credit, which is why this layer is worth having.
+**A failing test is fixed, not listed.** `verif/ACT4/known_failures.txt` exists for the rare case
+where the *test* is wrong and an upstream issue is open; every entry names that issue. It is empty,
+and a pull request that adds a line to make CI green will be asked for the issue number.
+
+**When you add an extension to the core:**
+
+1. Add it to the description in `verif/ACT4/config/`, in the same pull request as the RTL.
+2. `make act4` builds the newly selected tests and runs them.
+3. All of them pass, with and without `STALL=1`, before the pull request merges.
+
+**Moving to a newer test suite** is its own pull request: change the commit in `act4.env`, fix or
+report what the new tests find. The nightly `act4-latest` job shows in advance what that will be.
 
 ---
 

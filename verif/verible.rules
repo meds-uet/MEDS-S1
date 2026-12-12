@@ -1,0 +1,19 @@
+# Verible style-lint rules for MEDS-S1 RTL (make lint-style).
+#
+# The starting point is Verible's default rule set.  This file changes three
+# things, and each line says why.  It applies to rtl/ only; testbenches are not
+# style-linted.
+#
+# Before adding a rule here, read CODING_STANDARD.md section 9: a rule needs a
+# bug class it prevents, and the tree must pass it on the day it lands.
+
+# Parameters and localparams are UPPER_SNAKE (CODING_STANDARD.md R-N5).
+# Verible's default wants CamelCase for one of the two.
+parameter-name-style=parameter_style:ALL_CAPS;localparam_style:ALL_CAPS
+
+# Line length is not a rule here.  A long line is a readability nit for review,
+# not something to fail a build over.
+-line-length
+
+# Trailing spaces are harmless.  The optional pre-commit hook removes them.
+-no-trailing-spaces

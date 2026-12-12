@@ -1,0 +1,22 @@
+# Copyright 2026 Maktab-e-Digital Systems Lahore.
+# SPDX-License-Identifier: Apache-2.0
+#
+# ACT4 framework configuration for the MEDS-S1 core, machine-mode build.
+# The four files next to this one describe the hart to the framework:
+#
+#   meds-s1-rv64-m.yaml   UDB: which extensions and parameter values the hart has
+#   sail.json             the same facts, in the reference model's own format
+#   rvmodel_macros.h      how a test halts, prints and raises interrupts here
+#   link.ld               where a test is placed in memory
+#
+# A test passes when the hart behaves as the Sail reference model does once it
+# is configured from these files.  If you change what the RTL implements,
+# change the files here in the same commit, or the tests are checking a
+# different machine from the one you built.
+name: meds-s1-rv64-m
+compiler_exe: riscv64-unknown-elf-gcc
+objdump_exe: riscv64-unknown-elf-objdump
+ref_model_exe: sail_riscv_sim
+udb_config: meds-s1-rv64-m.yaml
+linker_script: link.ld
+dut_include_dir: .

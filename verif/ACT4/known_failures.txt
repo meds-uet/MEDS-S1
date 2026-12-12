@@ -1,0 +1,15 @@
+# Copyright 2026 Maktab-e-Digital Systems Lahore.
+# SPDX-License-Identifier: Apache-2.0
+#
+# ACT4 tests that are known to fail on MEDS-S1, one per line:
+#
+#     <test name>   # why it fails, and the issue that tracks it
+#
+# scripts/run_act4.py does not count a listed failure against the run, and
+# fails the run if a listed test PASSES -- so a fixed test must be removed from
+# here in the same change, and this list can never go stale.
+#
+# An entry here is a debt, not a waiver.  It needs a reason a reviewer can argue
+# with, exactly like a lint waiver (CODING_STANDARD.md R-L2).
+#
+# The list is empty: all 170 tests of the meds-s1-rv64-m configuration pass.

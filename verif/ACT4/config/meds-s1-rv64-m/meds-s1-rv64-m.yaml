@@ -1,0 +1,110 @@
+# Copyright 2026 Maktab-e-Digital Systems Lahore.
+# SPDX-License-Identifier: Apache-2.0
+#
+# UDB architecture configuration for the MEDS-S1 core, machine-mode build.
+#
+# This file is a statement of fact about the RTL.  Every line is something the
+# hardware does, and the note on the right says where.  The ACT4 framework
+# selects tests from it, and the reference model is configured to match it
+# (sail.json), so a wrong line here shows up as a failing test.
+#
+# What is NOT here is as deliberate as what is:
+#   M        no multiplier/divider is attached; RV64M encodings are illegal
+#   U, S     machine mode only in this release
+#   PMP      no PMP unit (NUM_PMP_ENTRIES: 0)
+#   Zicntr   the user-level counter CSRs (cycle/time/instret) are not decoded
+#   Zicbom/z cache-block operations are illegal until a cache executes them
+---
+$schema: config_schema.json#
+kind: architecture configuration
+type: fully configured
+name: meds-s1-rv64-m
+description: MEDS-S1 core, RV64IAC_Zicsr_Zifencei, machine mode only, no PMP
+implemented_extensions:
+  - { name: I, version: "= 2.1" }          # s1_decode, s1_alu, s1_execute
+  - { name: A, version: "= 2.1.0" }        # s1_mem: LR/SC and AMO
+  - { name: Zaamo, version: "= 1.0.0" }
+  - { name: Zalrsc, version: "= 1.0.0" }
+  - { name: C, version: "= 2.0" }          # s1_rvc_expand, in s1_fetch
+  - { name: Zca, version: "= 1.0.0" }      # C without F/D is exactly Zca
+  - { name: Zicsr, version: "= 2.0" }      # s1_csr
+  - { name: Zifencei, version: "= 2.0.0" } # FENCE.I flushes and refetches (s1_wb)
+  - { name: Zicclsm, version: "= 1.0.0" }  # s1_mem splits misaligned loads and stores
+  - { name: Sm, version: "= 1.13.0" }      # machine mode: s1_csr, s1_trap_unit
+
+params:
+  NON_STANDARD_EXTENSION_IMPLEMENTED: false
+  MXLEN: 64
+  PHYS_ADDR_WIDTH: 56
+  M_MODE_ENDIANNESS: little
+
+  # misa is read-only: the extension set is fixed at build time (s1_csr_file).
+  MISA_CSR_IMPLEMENTED: true
+  MUTABLE_MISA_A: false
+  MUTABLE_MISA_C: false
+
+  # Identification CSRs exist and read zero (core_csr.yaml).
+  MARCHID_IMPLEMENTED: false
+  MIMPID_IMPLEMENTED: false
+  VENDOR_ID_BANK: 0x0
+  VENDOR_ID_OFFSET: 0x0
+  CONFIG_PTR_ADDRESS: 0
+
+  # Traps.  All synchronous exceptions are precise: they are raised at WB,
+  # the commit point (s1_wb).
+  PRECISE_SYNCHRONOUS_EXCEPTIONS: true
+  TRAP_ON_ECALL_FROM_M: true
+  TRAP_ON_EBREAK: true
+  TRAP_ON_UNIMPLEMENTED_INSTRUCTION: true
+  TRAP_ON_RESERVED_INSTRUCTION: true
+  TRAP_ON_UNIMPLEMENTED_CSR: true
+  TRAP_ON_ILLEGAL_WLRL: false
+
+  # What mtval holds (s1_fetch, s1_execute, s1_mem set exctval).
+  MTVAL_WIDTH: 64
+  REPORT_ENCODING_IN_MTVAL_ON_ILLEGAL_INSTRUCTION: true   # the instruction as fetched
+  REPORT_VA_IN_MTVAL_ON_BREAKPOINT: true                  # pc of the EBREAK
+  REPORT_VA_IN_MTVAL_ON_INSTRUCTION_ACCESS_FAULT: true
+  REPORT_VA_IN_MTVAL_ON_LOAD_ACCESS_FAULT: true
+  REPORT_VA_IN_MTVAL_ON_STORE_AMO_ACCESS_FAULT: true
+  REPORT_VA_IN_MTVAL_ON_INSTRUCTION_MISALIGNED: true      # cannot occur: IALIGN is 16
+  REPORT_VA_IN_MTVAL_ON_LOAD_MISALIGNED: true             # cannot occur: see below
+  REPORT_VA_IN_MTVAL_ON_STORE_AMO_MISALIGNED: true
+
+  # Misaligned loads and stores to main memory are executed, as two bus beats
+  # when they cross an 8-byte boundary (s1_mem).  Nothing raises
+  # address-misaligned: a misaligned access where alignment is required
+  # (device regions, and every LR/SC/AMO) is an access fault (INTERFACES.md P3).
+  MISALIGNED_LDST: true
+  MISALIGNED_LDST_EXCEPTION_PRIORITY: low
+  MISALIGNED_MAX_ATOMICITY_GRANULE_SIZE: 0
+  MISALIGNED_SPLIT_STRATEGY: custom
+  MISALIGNED_AMO: false
+  LRSC_MISALIGNED_BEHAVIOR: "always raise access fault"
+  LRSC_RESERVATION_STRATEGY: "reserve exactly enough to cover the access"
+  LRSC_FAIL_ON_VA_SYNONYM: false
+  LRSC_FAIL_ON_NON_EXACT_LRSC: true                       # SC needs the same address and width as the LR
+
+  # mtvec: Direct and Vectored, 4-byte aligned base (s1_csr_legalize, s1_trap_unit).
+  MTVEC_ACCESS: rw
+  MTVEC_MODES: [0, 1]
+  MTVEC_BASE_ALIGNMENT_DIRECT: 4
+  MTVEC_BASE_ALIGNMENT_VECTORED: 4
+  MTVEC_ILLEGAL_WRITE_BEHAVIOR: custom                    # a reserved MODE keeps the old MODE
+
+  # Interrupts: all three machine-level sources are wired (CLINT + external line).
+  MEI_INTR_IMPL: true
+  MSI_INTR_IMPL: true
+  MTI_INTR_IMPL: true
+  WFI_FINITE: true                                        # WFI retires as a NOP
+  WFI_U_MODE: false
+
+  PMA_GRANULARITY: 3
+  NUM_PMP_ENTRIES: 0
+
+  # Counters: mcycle and minstret count and can be inhibited; mhpmcounter3-31
+  # and mhpmevent3-31 exist and read zero.
+  HPM_COUNTER_EN: [false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false]
+  MCOUNTINHIBIT_IMPLEMENTED: true
+  COUNTINHIBIT_EN: [true, false, true, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false]
+  MCOUNTENABLE_EN: [false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false]

@@ -1,0 +1,37 @@
+Disassembly of section .text:
+0000000080000000 <_start>:
+    80000000:	auipc	sp,0x1
+    80000004:	addi	sp,sp,288 # 80001120 <stack_top>
+    80000008:	auipc	a0,0x1
+    8000000c:	mv	a0,a0
+    80000010:	nop
+    80000014:	nop
+    80000018:	nop
+    8000001c:	auipc	t0,0x0
+    80000020:	addi	t0,t0,80 # 8000006c <handler>
+    80000024:	csrw	mtvec,t0
+    80000028:	li	t0,8
+    8000002c:	csrw	mie,t0
+    80000030:	lui	t5,0x2000
+    80000034:	li	t6,1
+    80000038:	csrsi	mstatus,8
+000000008000003c <demo_begin>:
+    8000003c:	sw	t6,0(t5) # 2000000 <_start-0x7e000000>
+    80000040:	li	t1,1
+    80000044:	addi	t1,t1,1
+    80000048:	addi	t1,t1,1
+    8000004c:	addi	t1,t1,1
+    80000050:	addi	t1,t1,1
+    80000054:	addi	t1,t1,1
+0000000080000058 <demo_end>:
+    80000058:	li	t0,1
+    8000005c:	auipc	t1,0x1
+    80000060:	addi	t1,t1,-92 # 80001000 <tohost>
+    80000064:	sd	t0,0(t1)
+    80000068:	j	80000068 <demo_end+0x10>
+000000008000006c <handler>:
+    8000006c:	sw	zero,0(t5)
+    80000070:	mret
+    80000074:	nop
+    80000078:	nop
+    8000007c:	nop

@@ -49,6 +49,16 @@ STYLES = {
     "ghost":   ("#fafafa", "#bbbbbb", "#888888"),   # present-but-tied-off
 }
 
+# One colour per pipeline stage, shared by the core's block diagrams and its
+# pipeline charts, so "orange" means EX everywhere.   key: (name, fill, stroke, text)
+STAGE = {
+    "F": ("IF",  *STYLES["core"]),
+    "D": ("ID",  *STYLES["sw"]),
+    "X": ("EX",  *STYLES["accel"]),
+    "M": ("MEM", *STYLES["mem"]),
+    "W": ("WB",  *STYLES["fabric"]),
+}
+
 MONO = "DejaVu Sans Mono, Menlo, Consolas, monospace"
 SANS = "DejaVu Sans, Helvetica, Arial, sans-serif"
 
@@ -407,3 +417,71 @@ class Canvas:
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(self.to_svg(), encoding="utf-8")
         return p
+
+
+# --------------------------------------------------------------------------
+# Helpers for figures of a pipeline stage (scripts/gen_core_figures.py).
+# Plain functions on a Canvas, so a figure reads as a list of what is drawn.
+# --------------------------------------------------------------------------
+def title(c, s, sub=None):
+    c.text(20, 28, s, 14.5, "start", weight="bold")
+    if sub:
+        c.text(20, 46, sub, 9.5, "start", color=P["muted"], italic=True)
+
+
+def mono(c, x, y, s, anchor="middle", size=8.6, color=None, weight="normal"):
+    c.text(x, y, s, size, anchor, MONO, color=color or P["ink"], weight=weight)
+
+
+def note(c, x, y, rows, size=9.2, color=None, anchor="start"):
+    for i, r in enumerate(rows if isinstance(rows, (list, tuple)) else [rows]):
+        c.text(x, y + i * size * 1.42, r, size, anchor, color=color or P["muted"])
+
+
+def stage(c, x, y, w, h, st, module, lines=(), reg=True):
+    """A pipeline stage.  The dark bar on its right edge is the pipeline
+    register it owns: every stage registers its own output."""
+    name, fill, stroke, tcol = STAGE[st]
+    c.rect(x, y, w, h, fill, stroke, 1.5, 6)
+    c.text(x + 12, y + 23, name, 15, "start", weight="bold", color=tcol)
+    mono(c, x + 12, y + 39, module, "start", 9.6, tcol)
+    for i, s in enumerate(lines):
+        c.text(x + 12, y + 59 + i * 13.5, s, 9.2, "start", color=tcol)
+    if reg:
+        c.rect(x + w - 13, y + 8, 7, h - 16, stroke, stroke, 1, 2)
+
+
+def blk(c, x, y, w, h, st, label, sub=None, family=SANS, size=10.5, dash=None):
+    """A block inside a stage figure, in a stage's colour (or a svgkit style)."""
+    if st in STAGE:
+        _, fill, stroke, tcol = STAGE[st]
+    else:
+        fill, stroke, tcol = STYLES[st]
+    c.rect(x, y, w, h, fill, stroke, 1.3, 4, dash)
+    rows = [label] if isinstance(label, str) else list(label)
+    subs = [] if sub is None else ([sub] if isinstance(sub, str) else list(sub))
+    total = len(rows) * size * 1.25 + len(subs) * 11.5
+    yy = y + h / 2 - total / 2 + size * 0.95
+    for r in rows:
+        c.text(x + w / 2, yy, r, size, family=family, weight="bold", color=tcol)
+        yy += size * 1.25
+    yy += 0.5
+    for r in subs:
+        c.text(x + w / 2, yy, r, 8.8, color=tcol, opacity=0.9)
+        yy += 11.5
+
+
+def regbar(c, x, y, h, st, label=None, typ=None, w=12):
+    """A pipeline register drawn on its own (in the single-stage figures)."""
+    _, fill, stroke, tcol = STAGE[st]
+    c.rect(x, y, w, h, stroke, stroke, 1, 2)
+    if label:
+        c.text(x + w / 2, y - 18, label, 9.5, weight="bold", color=tcol)
+    if typ:
+        mono(c, x + w / 2, y - 6, typ, size=8.2, color=tcol)
+
+
+def wire(c, pts, color=P["line"], sw=1.3, dash=None, arrow=True, both=False, size="m"):
+    """A polyline through pts, arrowhead at the end."""
+    d = "M" + " L".join(f"{x:.1f},{y:.1f}" for x, y in pts)
+    c.path(d, color, sw, dash=dash, arrow=arrow, back_arrow=both, arrow_size=size)

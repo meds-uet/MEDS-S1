@@ -3,9 +3,13 @@
 **An open RISC-V SoC platform for accelerator research**
 Maktab-e-Digital Systems (MEDS), UET Lahore · Apache-2.0
 
-> **Status: Phase 0 — skeleton.** The specification set is complete, the repository structure and CI
-> gate are in place, and the reference module and testbench are green. Most modules are still
-> unwritten.
+> **Status: the processor core works.** The S1 core — five stages, `RV64IAC_Zicsr_Zifencei`,
+> machine mode, with its CSRs, traps and interrupts — passes all 170 applicable RISC-V architectural
+> tests (ACT4) on every pull request. The SoC around it (bus, peripherals beyond the CLINT, generator,
+> software, boards) is not built yet. **[What exists today →](docs/status.md)**
+
+**Documentation site:** <https://meds-uet.github.io/MEDS-S1/> — the pipeline stage by stage, with
+diagrams and with timing charts measured on the RTL.
 
 ---
 
@@ -22,7 +26,7 @@ thesis student's contribution is the accelerator and the measurement, not the pl
 | Component | What it is |
 |---|---|
 | **MEDS-S1** | the platform: SoC, generator, BSP, CI, board ports |
-| **S1-Core** | the scalar RV64IMAC CPU inside it |
+| **S1-Core** | the scalar CPU inside it: RV64IAC today, RV64IMAC when a multiplier is attached |
 | **MEDS-V** | the RVV vector coprocessor ([separate repo](https://github.com/meds-uet/MEDS-V)), attached over MXIF |
 | **MXIF** | the tightly-coupled extension interface; a profile of OpenHW CV-X-IF |
 | **MEDS-X-\<name\>** | any accelerator built for MEDS-S1 |
@@ -32,13 +36,22 @@ thesis student's contribution is the accelerator and the measurement, not the pl
 ## Quick start
 
 ```bash
-make check-tools     # what you are missing
-make ci              # structure + lint + unit tests  -- should be green
+make check-tools     # what is installed, and what is missing
+make check lint      # repository conventions, Verilator lint        (seconds)
+make test-unit       # every unit testbench                          (a few minutes)
+make act4            # the RISC-V architectural tests on the core
 make help            # everything you can do
 ```
 
-If `make ci` is green your environment works. If it is not, and the message does not tell you how to
-fix it, that is our bug — open an issue labelled `type:docs`.
+`make ci` runs the whole gate, exactly as CI does: `check`, `lint`, `lint-style`, `test-unit`,
+`act4`. Verilator and Python are enough for everything except building the ACT4 test programs
+([what that needs](verif/ACT4/README.md#what-you-need)) and the style lint (Verible; skipped
+locally if it is not installed, always run in CI).
+
+If a target fails and the message does not tell you how to fix it, that is our bug — open an issue
+labelled `type:docs`.
+
+**Want to understand the processor?** → [the core at a glance](docs/core/index.md)
 
 **New contributor?** → [`docs/guidelines/ONBOARDING.md`](docs/guidelines/ONBOARDING.md)
 **About to write code?** → [`rtl/core/s1_alu.sv`](rtl/core/s1_alu.sv) and
@@ -52,13 +65,13 @@ and which catalogue projects land in it. If you are unsure where your code goes,
 ```
 specs/          normative specification — the spec, interfaces, scope contract
 rtl/            SystemVerilog: core, cache, fabric, peripherals, socket, common, generated
-verif/          unit · cosim · riscof (ACT) · formal · conformance · common
+verif/          unit · ACT4 (architectural tests) · cosim · formal · conformance · common
 sw/             bsp · apps · drivers
 gen/            SoC generator: configs/*.yaml -> RTL, linker, headers, DTS
 configs/        s1_nano · s1_base · s1_ai · s1_linux
 boards/         one directory per board, exactly four files each
 extensions/     custom ISA extensions + REGISTRY.md (opcode/CSR/accelerator IDs)
-docs/           guidelines · modules · adr · reviews · figures
+docs/           the documentation site: core · modules · guidelines · adr · reviews · figures
 scripts/        build, checks, figure and document generation
 ```
 
@@ -68,7 +81,9 @@ Read in this order.
 
 | # | Document | What it answers | Audience |
 |---|---|---|---|
-| 1 | [specs/MEDS-S1-SPECIFICATION.md](specs/MEDS-S1-SPECIFICATION.md) | **the comprehensive spec** — architecture, block diagrams, accelerator integration, research methodology | all stakeholders |
+| 0 | [docs/status.md](docs/status.md) | **what exists today**, and where it differs from the spec | everyone |
+| 0 | [docs/core/](docs/core/index.md) | **how the core works**, stage by stage | anyone reading or changing the RTL |
+| 1 | [specs/MEDS-S1-SPECIFICATION.md](specs/MEDS-S1-SPECIFICATION.md) | **the comprehensive spec** of the target platform — architecture, block diagrams, accelerator integration, research methodology | all stakeholders |
 | 2 | [specs/INTERFACES.md](specs/INTERFACES.md) | **normative** — MXIF, memory protocol, socket, RVFI, PMAs. The file that must not change. | implementers |
 | 3 | [GITHUB_WORKFLOW.md](GITHUB_WORKFLOW.md) | repos, branches, issues, CI, reviews, releases | everyone |
 | 4 | [CONTRIBUTING.md](CONTRIBUTING.md) | the short version of 3 and 5 | everyone |
@@ -87,9 +102,12 @@ make figures     # regenerate docs/figures/*.svg only
 make check-tools # verify pandoc / chrome / mmdc are present
 ```
 
-**Every diagram is generated from code** ([scripts/gen_diagrams.py](scripts/gen_diagrams.py) on top
-of [scripts/svgkit.py](scripts/svgkit.py)), so a design change is an edit to one file, not a hunt
-through a drawing tool. Needs `python3`, `pandoc`, and Chrome/Chromium; `mmdc` is optional — without
+**Every diagram is generated from code**, on top of [scripts/svgkit.py](scripts/svgkit.py), so a
+design change is an edit to one file, not a hunt through a drawing tool:
+[gen_diagrams.py](scripts/gen_diagrams.py) draws the specification's figures,
+[gen_core_figures.py](scripts/gen_core_figures.py) the block diagrams of the core as built, and
+[gen_pipeline_charts.py](scripts/gen_pipeline_charts.py) the pipeline timing charts — from traces
+the simulator records, not by hand. Needs `python3`, `pandoc`, and Chrome/Chromium; `mmdc` is optional — without
 it the mermaid diagrams are skipped and everything else still builds.
 
 ---
@@ -105,6 +123,11 @@ it the mermaid diagrams are skipped and everything else still builds.
 | 4 | Accelerator socket, conformance TBs, MEDS-V adapter | **two accelerators attached by two people who did not write the core** |
 | 5 | S-mode, Sv39, OpenSBI, Buildroot | shell prompt on the board |
 
+**Where we are:** Phase 1's exit criterion is met for RV64IAC in machine mode — the architectural
+tests are green against Sail. The core commits in order, without a completion buffer
+([ADR-0004](docs/adr/0004-in-order-completion.md), proposed); co-simulation and RV64M are the open
+parts of Phase 1.
+
 Phase 3 is what unlocks the rest of the lab. Phase 4 is what proves this is a platform rather than a
 processor.
 
@@ -118,7 +141,8 @@ processor.
 
 ---
 
-**The CI gate is real and it applies to everyone:** `make ci` must be green, and nothing merges red.
+**The CI gate is real and it applies to everyone:** the *merge gate* check must be green, and
+nothing merges red. It is `make ci`: the same five targets on your machine and in CI.
 
 ---
 

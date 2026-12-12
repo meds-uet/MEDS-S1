@@ -1,0 +1,79 @@
+# Copyright 2026 Maktab-e-Digital Systems Lahore.
+# SPDX-License-Identifier: Apache-2.0
+#
+# The documentation site (mkdocs.yml): docs/ as web pages.
+#
+#   on a pull request   build it, so a broken link or a page missing from the
+#                       navigation fails here and not after the merge.  The
+#                       built site is attached to the run: download it and
+#                       open index.html to preview.
+#   on main             build it and publish it to GitHub Pages.
+#
+# It is the same `make site` a contributor runs locally.
+#
+# ONE-TIME SETUP, by a repository admin:
+#   Settings -> Pages -> Build and deployment -> Source: "GitHub Actions"
+# Until that is done the `publish` job fails with "Pages is not enabled"; the
+# `build` job, which is the one pull requests run, is not affected.
+name: Pages
+
+on:
+  pull_request:
+    paths: ["docs/**", "mkdocs.yml", "scripts/mkdocs_hooks.py", ".github/workflows/pages.yml"]
+  push:
+    branches: [main]
+    paths: ["docs/**", "mkdocs.yml", "scripts/mkdocs_hooks.py", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Never cancel a publish half way; a newer one simply runs after it.
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: build the site
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: docs/requirements.txt
+      - name: install mkdocs
+        run: pip install -r docs/requirements.txt
+      - name: build the site (a warning is an error)
+        run: make site
+      - name: attach the site to a pull request
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: site-preview
+          path: build/site
+          retention-days: 7
+      - name: hand the site to GitHub Pages
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/site
+
+  publish:
+    name: publish to GitHub Pages
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

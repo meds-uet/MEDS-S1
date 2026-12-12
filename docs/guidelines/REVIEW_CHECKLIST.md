@@ -8,6 +8,7 @@ the rule or spec section, and distinguish blocking from optional.
 ## For the author, before requesting review
 
 - ☐ `make check && make lint && make test-unit` all green locally
+- ☐ `make act4` green locally if you touched `rtl/core/` (CI runs it in any case)
 - ☐ Branch is rebased on current `main`
 - ☐ PR template filled in, issue linked
 - ☐ Module `README`/`docs/modules/` page added or updated (R-D3)
